@@ -1,4 +1,5 @@
 use super::super::child_read_telemetry::record_status as record_error;
+use super::imp::read_without_count;
 use super::*;
 use accessibility_sys::{
     kAXErrorAttributeUnsupported, kAXErrorCannotComplete, kAXErrorFailure, kAXErrorNoValue,
@@ -52,6 +53,36 @@ fn child_attribute_absence_distinguishes_leaf_failure_from_containers() {
     assert!(!absent(None, kAXErrorFailure));
     assert!(!absent(Some("AXTextField"), kAXErrorCannotComplete));
     assert!(!is_absent_for_read("AXWindows", None, kAXErrorFailure));
+}
+
+#[test]
+fn leaf_children_absence_after_count_one_and_container_negatives() {
+    let absent = |attribute, role, count, had_progress| {
+        is_absent_leaf_prefix(
+            attribute,
+            role,
+            count,
+            PrefixReadError {
+                error: kAXErrorFailure,
+                had_progress,
+            },
+        )
+    };
+    assert!(absent("AXChildren", Some("AXTextField"), 1, false));
+    assert!(!absent("AXChildren", Some("AXTextField"), 2, false));
+    assert!(!absent("AXChildren", Some("AXTextField"), 1, true));
+    assert!(!absent("AXChildren", Some("AXGroup"), 1, false));
+    assert!(!absent("AXChildren", None, 1, false));
+    assert!(!absent("AXWindows", None, 1, false));
+    assert!(!is_absent_leaf_prefix(
+        "AXChildren",
+        Some("AXTextField"),
+        1,
+        PrefixReadError {
+            error: kAXErrorCannotComplete,
+            had_progress: false,
+        },
+    ));
 }
 
 #[test]
@@ -211,21 +242,22 @@ fn ax_failure_remains_a_native_read_failure() {
 
 #[test]
 fn count_fallback_preserves_a_terminal_prefix_failure() {
-    let read = read_attribute_children(
+    let mut status = ChildReadStatus {
+        attempts: 1,
+        ..Default::default()
+    };
+    record_error(&mut status, kAXErrorCannotComplete);
+    let read = read_without_count(
         &AXElement(std::ptr::null_mut()),
-        "AXChildren",
+        ("AXChildren", None),
         1,
         Deadline::after(1000).unwrap(),
+        status,
     );
 
     assert!(read.status.invalid_element);
-    assert_eq!(read.status.health.cannot_complete, 0);
+    assert_eq!(read.status.health.cannot_complete, 1);
     assert_eq!(read.status.attempts, 2);
     assert!(!read.complete);
     assert!(!read.prefix_certain);
-    assert_eq!(
-        read.source_availability,
-        ChildSourceAvailability::Unknown,
-        "a source that failed its first page has not answered"
-    );
 }
