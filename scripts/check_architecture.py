@@ -177,7 +177,7 @@ PASSTHROUGH_CALL = re.compile(
     r"(?P<callee>[A-Za-z_][\w:.<>]*)\((?P<args>[A-Za-z_]\w*(?:,[A-Za-z_]\w*)*)\)(?:\?|\.await|\.into\(\))*")
 PASSTHROUGH_NOT_CALLEE = re.compile(r"[A-Z]\w*|Self|Box::new|Arc::new|Rc::new|Some|Err")
 HOST_MARKER = "AGENT_DESKTOP_INTERNAL_COMMAND_HOST"
-HOST_MARKER_ALLOWLIST = {"crates/macos/src/system/process/legacy_host.rs"}
+HOST_MARKER_ALLOWLIST = set()
 LINUX_RUNTIME_FILE_BUDGET = 442
 LINUX_RUNTIME_LINE_BUDGET = 75355
 

@@ -55,8 +55,6 @@ fn run_command() -> ExitCode {
     if let Some(exit_code) = agent_desktop_macos::permission_guide_from_env() {
         return ExitCode::from(exit_code);
     }
-    #[cfg(target_os = "macos")]
-    agent_desktop_macos::stop_legacy_command_hosts();
     run()
 }
 

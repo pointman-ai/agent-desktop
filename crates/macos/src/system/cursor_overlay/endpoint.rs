@@ -14,21 +14,6 @@ pub(super) fn path(session_id: &str, agent_id: Option<&str>) -> Result<PathBuf, 
     Ok(path)
 }
 
-pub(super) fn legacy_path(session_id: &str) -> Result<PathBuf, AdapterError> {
-    let root = session::agent_desktop_dir()
-        .map_err(|error| AdapterError::new(ErrorCode::InvalidArgs, error.to_string()))?;
-    let path = socket_for_name(
-        &root,
-        format!(
-            ".cursor-overlay-{:016x}.sock",
-            endpoint_hash(&root, session_id, None)
-        ),
-    );
-    ensure_socket_parent(&path)?;
-    validate_socket_path(&path)?;
-    Ok(path)
-}
-
 pub(super) fn lock_path() -> Result<PathBuf, AdapterError> {
     let root = session::agent_desktop_dir()
         .map_err(|error| AdapterError::new(ErrorCode::InvalidArgs, error.to_string()))?;
@@ -156,10 +141,10 @@ pub(super) fn discover(
     let fallback = private_fallback_root();
     let expected = path_for_root(&root, session_id, None);
     ensure_socket_parent(&expected)?;
-    let mut paths = [expected, legacy_path(session_id)?]
-        .into_iter()
-        .filter(|path| is_private_socket(path))
-        .collect::<Vec<_>>();
+    let mut paths = Vec::new();
+    if is_private_socket(&expected) {
+        paths.push(expected);
+    }
     let needs_fallback =
         path_for_root(&root, session_id, Some("agent")).parent() == Some(fallback.as_path());
     let directories = if needs_fallback && validate_private_directory(&fallback)? {
