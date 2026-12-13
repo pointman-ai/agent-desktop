@@ -101,6 +101,59 @@ fn socket_validation_uses_the_shared_ownership_predicate() {
 }
 
 #[test]
+fn teardown_scans_the_prefix_of_every_older_version() {
+    let root = Path::new("/private/tmp/state");
+    let v2 = format!(
+        ".cursor-overlay-{:016x}-",
+        endpoint_hash(root, "s", Some("v2"))
+    );
+    let prefixes = session_prefixes(root, "s");
+    assert!(prefixes.contains(&v2) && prefixes.len() == 2);
+}
+
+/// An agent's upgrade must silence the renderer a retired version left on that
+/// agent's own socket. It draws on its own, so retiring only the agent-less
+/// sockets left the previous cursor on screen for the whole session.
+#[test]
+fn an_agent_upgrade_retires_that_agents_socket_of_every_per_agent_version() {
+    let root = Path::new("/private/tmp/state");
+    let retired = retired_root_paths(root, "run-1", Some("agent-a"));
+
+    assert_eq!(
+        retired,
+        vec![
+            path_for_version(root, "run-1", None, None),
+            path_for_version(root, "run-1", Some("agent-a"), Some("v2")),
+            path_for_version(root, "run-1", None, Some("v2")),
+        ]
+    );
+    assert!(
+        !retired.contains(&path_for_version(
+            root,
+            "run-1",
+            Some("agent-b"),
+            Some("v2")
+        )),
+        "another agent's renderer is not this agent's to retire"
+    );
+}
+
+/// A session-wide control names no agent, so it retires the agent-less sockets
+/// of every retired version and nothing per agent.
+#[test]
+fn a_session_upgrade_retires_only_the_agent_less_sockets() {
+    let root = Path::new("/private/tmp/state");
+
+    assert_eq!(
+        retired_root_paths(root, "run-1", None),
+        vec![
+            path_for_version(root, "run-1", None, None),
+            path_for_version(root, "run-1", None, Some("v2")),
+        ]
+    );
+}
+
+#[test]
 fn partial_listing_keeps_sockets_but_reports_unconfirmed_teardown() {
     if unsafe { libc::geteuid() } == 0 {
         return;
