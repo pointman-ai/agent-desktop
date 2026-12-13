@@ -34,6 +34,7 @@ const NON_COMMAND_MODULES: &[&str] = &[
     "wait_mode",
     "wait_mode_options",
     "wait_notification",
+    "wait_poll",
     "wait_predicate",
     "wait_scheduler",
     "wait_surface",
