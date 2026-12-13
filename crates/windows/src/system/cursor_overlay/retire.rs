@@ -27,25 +27,43 @@ use super::transport::{self, ReachOutcome};
 /// answered inside this is one the terminate exists for.
 const RETIREMENT_BUDGET: Duration = Duration::from_millis(300);
 
-/// Clears every renderer this build can no longer address, for this session.
+/// Clears every renderer this build can no longer address, for this session
+/// and, when the control names one, this agent.
 ///
 /// Silent by design. A session with no stale renderer is the ordinary case,
 /// and a sweep that failed must not turn a working enable into an error — the
 /// overlay is fail-soft, and the caller asked to draw, not to tidy up.
-pub(crate) fn sweep(root: &Path, session_id: &str) {
-    for name in retirement_targets(root, session_id, &pipe_name::PROTOCOL_GENERATIONS) {
+pub(crate) fn sweep(root: &Path, session_id: &str, agent_id: Option<&str>) {
+    for name in retirement_targets(root, session_id, agent_id, &pipe_name::PROTOCOL_GENERATIONS) {
         retire(&name, session_id);
     }
 }
 
-/// The pipe names a sweep must clear: one per retired generation, and never
-/// the one this build is about to use. Pure, so what the sweep aims at can be
-/// asserted without a renderer to aim at.
-fn retirement_targets(root: &Path, session_id: &str, ledger: &[&'static str]) -> Vec<String> {
-    pipe_name::retired_generations(ledger)
-        .iter()
-        .map(|generation| pipe_name::pipe_name_for_generation(root, session_id, None, generation))
-        .collect()
+/// The pipe names a sweep must clear: each retired generation's name for this
+/// agent and the agent-less name it may also have left drawing, and never a
+/// name of the generation this build is about to use. Pure, so what the sweep
+/// aims at can be asserted without a renderer to aim at.
+fn retirement_targets(
+    root: &Path,
+    session_id: &str,
+    agent_id: Option<&str>,
+    ledger: &[&'static str],
+) -> Vec<String> {
+    let mut targets = Vec::with_capacity(ledger.len());
+    for generation in pipe_name::retired_generations(ledger) {
+        if let Some(agent_id) = agent_id {
+            targets.push(pipe_name::pipe_name_for_generation(
+                root,
+                session_id,
+                Some(agent_id),
+                generation,
+            ));
+        }
+        targets.push(pipe_name::pipe_name_for_generation(
+            root, session_id, None, generation,
+        ));
+    }
+    targets
 }
 
 /// Politely first. A stale renderer that can still decode a `Disable` takes

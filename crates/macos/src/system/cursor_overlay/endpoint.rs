@@ -3,27 +3,12 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt};
 use std::path::{Path, PathBuf};
 
-pub(super) const PROTOCOL_VERSION: &str = "v2";
+pub(super) const PROTOCOL_VERSION: &str = "v3";
 
 pub(super) fn path(session_id: &str, agent_id: Option<&str>) -> Result<PathBuf, AdapterError> {
     let root = session::agent_desktop_dir()
         .map_err(|error| AdapterError::new(ErrorCode::InvalidArgs, error.to_string()))?;
     let path = path_for_root(&root, session_id, agent_id);
-    ensure_socket_parent(&path)?;
-    validate_socket_path(&path)?;
-    Ok(path)
-}
-
-pub(super) fn legacy_path(session_id: &str) -> Result<PathBuf, AdapterError> {
-    let root = session::agent_desktop_dir()
-        .map_err(|error| AdapterError::new(ErrorCode::InvalidArgs, error.to_string()))?;
-    let path = socket_for_name(
-        &root,
-        format!(
-            ".cursor-overlay-{:016x}.sock",
-            endpoint_hash(&root, session_id, None)
-        ),
-    );
     ensure_socket_parent(&path)?;
     validate_socket_path(&path)?;
     Ok(path)
@@ -36,15 +21,26 @@ pub(super) fn lock_path() -> Result<PathBuf, AdapterError> {
 }
 
 fn path_for_root(root: &Path, session_id: &str, agent_id: Option<&str>) -> PathBuf {
+    path_for_version(root, session_id, agent_id, Some(PROTOCOL_VERSION))
+}
+
+/// The socket path one protocol version answers on, so a retired version's
+/// path is derived by the same naming rule rather than by a second copy of it.
+pub(super) fn path_for_version(
+    root: &Path,
+    session_id: &str,
+    agent_id: Option<&str>,
+    version: Option<&str>,
+) -> PathBuf {
     let name = match agent_id {
         Some(agent_id) => format!(
             ".cursor-overlay-{:016x}-{:016x}.sock",
-            endpoint_hash(root, session_id, Some(PROTOCOL_VERSION)),
+            endpoint_hash(root, session_id, version),
             endpoint_hash(root, agent_id, Some("agent")),
         ),
         None => format!(
             ".cursor-overlay-{:016x}.sock",
-            endpoint_hash(root, session_id, Some(PROTOCOL_VERSION))
+            endpoint_hash(root, session_id, version)
         ),
     };
     socket_for_name(root, name)
@@ -63,7 +59,7 @@ fn private_fallback_root() -> PathBuf {
     PathBuf::from("/tmp").join(format!("agent-desktop-{}", unsafe { libc::geteuid() }))
 }
 
-fn ensure_socket_parent(path: &Path) -> Result<(), AdapterError> {
+pub(super) fn ensure_socket_parent(path: &Path) -> Result<(), AdapterError> {
     let Some(parent) = path.parent() else {
         return Ok(());
     };
@@ -116,7 +112,7 @@ fn validate_private_directory(parent: &Path) -> Result<bool, AdapterError> {
     Ok(true)
 }
 
-fn validate_socket_path(path: &Path) -> Result<(), AdapterError> {
+pub(super) fn validate_socket_path(path: &Path) -> Result<(), AdapterError> {
     match std::fs::symlink_metadata(path) {
         Ok(_) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -149,15 +145,13 @@ pub(super) fn discover(
 ) -> Result<(Vec<PathBuf>, Option<AdapterError>), AdapterError> {
     let root = session::agent_desktop_dir()
         .map_err(|error| AdapterError::new(ErrorCode::InvalidArgs, error.to_string()))?;
-    let prefix = format!(
-        ".cursor-overlay-{:016x}-",
-        endpoint_hash(&root, session_id, Some(PROTOCOL_VERSION))
-    );
+    let prefixes = super::retire::session_prefixes(&root, session_id);
     let fallback = private_fallback_root();
     let expected = path_for_root(&root, session_id, None);
     ensure_socket_parent(&expected)?;
-    let mut paths = [expected, legacy_path(session_id)?]
-        .into_iter()
+    let (retired, retired_error) = super::retire::paths(session_id, None)?;
+    let mut paths = std::iter::once(expected)
+        .chain(retired)
         .filter(|path| is_private_socket(path))
         .collect::<Vec<_>>();
     let needs_fallback =
@@ -167,8 +161,12 @@ pub(super) fn discover(
     } else {
         vec![root.clone()]
     };
-    let (mut scanned, listing_error) = collect_session_sockets(&directories, &prefix);
-    paths.append(&mut scanned);
+    let mut listing_error = None;
+    for prefix in &prefixes {
+        let (mut scanned, error) = collect_session_sockets(&directories, prefix);
+        paths.append(&mut scanned);
+        listing_error = listing_error.or(error);
+    }
     paths.sort();
     paths.dedup();
     let listing_error = listing_error.map(|detail| {
@@ -177,7 +175,7 @@ pub(super) fn discover(
         )
         .with_platform_detail(detail)
     });
-    Ok((paths, listing_error))
+    Ok((paths, retired_error.or(listing_error)))
 }
 
 fn collect_session_sockets(
@@ -226,7 +224,7 @@ fn collect_session_sockets(
     (paths, listing_error)
 }
 
-fn endpoint_hash(root: &Path, session_id: &str, protocol: Option<&str>) -> u64 {
+pub(super) fn endpoint_hash(root: &Path, session_id: &str, protocol: Option<&str>) -> u64 {
     let mut hash = 0xcbf29ce484222325_u64;
     for byte in root
         .as_os_str()
