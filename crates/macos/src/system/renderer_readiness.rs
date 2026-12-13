@@ -2,7 +2,7 @@
 //!
 //! The activation attribute reads back as enabled long before the renderer has
 //! page content, so the settle watches the web surface itself: it probes with a
-//! short backoff, then confirms a populated surface with one more observation
+//! short backoff, then confirms a populated surface with a matching observation
 //! before letting the caller read the tree.
 
 use crate::tree::AXElement;
@@ -17,7 +17,6 @@ const BACKOFF: [Duration; 5] = [
     Duration::from_millis(100),
 ];
 const STABILIZE_BEAT: Duration = Duration::from_millis(20);
-const STABILIZE_CONFIRMATIONS: u8 = 2;
 
 /// What the settle asks of the caller after one observation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,11 +28,10 @@ pub(crate) enum SettleStep {
 }
 
 /// Decides how long to wait between observations of the web surface and when a
-/// populated surface has stopped growing. Pure: it never sleeps itself.
+/// populated surface has stopped changing. Pure: it never sleeps itself.
 pub(crate) struct SettleState {
     slow_probes: usize,
     populated: Option<usize>,
-    confirmations: u8,
 }
 
 impl SettleState {
@@ -41,30 +39,21 @@ impl SettleState {
         Self {
             slow_probes: 0,
             populated: None,
-            confirmations: 0,
         }
     }
 
     /// Folds one observation into the settle: an unpopulated surface climbs the
-    /// backoff, the first populated one waits a single beat, and a surface that
-    /// stayed at or above its last count settles after one confirmation, or two
-    /// when it is still growing.
+    /// backoff, and a populated surface settles once two consecutive
+    /// observations report the same non-zero child count.
     pub(crate) fn observe(&mut self, probe: Option<usize>) -> SettleStep {
         let Some(count) = probe.filter(|count| *count > 0) else {
             self.populated = None;
-            self.confirmations = 0;
             return SettleStep::ProbeAfter(self.next_backoff());
         };
-        let Some(previous) = self.populated else {
-            self.populated = Some(count);
-            return SettleStep::ProbeAfter(STABILIZE_BEAT);
-        };
-        self.confirmations = self.confirmations.saturating_add(1);
-        self.populated = Some(count);
-        let stopped_growing = count == previous || self.confirmations >= STABILIZE_CONFIRMATIONS;
-        if count >= previous && stopped_growing {
+        if self.populated == Some(count) {
             SettleStep::Ready
         } else {
+            self.populated = Some(count);
             SettleStep::ProbeAfter(STABILIZE_BEAT)
         }
     }
