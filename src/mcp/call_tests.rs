@@ -120,7 +120,10 @@ fn observation_only_notification_calls_parse_with_strict_headless_policy() {
 
     let calls = [
         ("desktop_list_notifications", json!({})),
-        ("desktop_wait", json!({ "notification": true, "timeout": 1 })),
+        (
+            "desktop_wait",
+            json!({ "notification": true, "timeout": 1 }),
+        ),
     ];
     for (name, arguments) in calls {
         for read_only in [false, true] {
