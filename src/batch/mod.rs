@@ -19,7 +19,7 @@ use crate::{
 
 mod bounded_json;
 mod execution;
-mod preparation;
+pub(crate) mod preparation;
 mod result_entry;
 
 #[cfg(test)]

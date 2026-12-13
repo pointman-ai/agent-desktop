@@ -13,6 +13,7 @@ fn permission_report_is_collected_only_for_permission_consumers() {
     let list_displays = Commands::ListDisplays;
     let batch = Commands::Batch(crate::cli_args::batch::BatchArgs {
         commands_json: r#"[{"command":"status","args":{}}]"#.into(),
+        from_stdin: false,
         stop_on_error: false,
         timeout_ms: 1,
     });
@@ -307,6 +308,7 @@ fn a_bad_batch_entry_is_refused_before_the_permission_report_is_read() {
             r#"{"command":"snapshot","args":{}}]"#
         )
         .into(),
+        from_stdin: false,
         stop_on_error: false,
         timeout_ms: 1,
     });
@@ -321,6 +323,7 @@ fn a_batch_asks_for_a_permission_report_only_when_an_entry_reads_one() {
     let needs = |json: &str| {
         requires_permission_report(&Commands::Batch(crate::cli_args::batch::BatchArgs {
             commands_json: json.into(),
+            from_stdin: false,
             stop_on_error: false,
             timeout_ms: 1,
         }))

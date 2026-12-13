@@ -100,10 +100,12 @@ pub(super) fn execute(
             .with_inherited_deadline(deadline)
             .with_event_baseline(current_baseline);
         let command = std::mem::replace(&mut commands[index].command, Commands::Version);
+        let redact = args.from_stdin && crate::cli_args::stdin::is_sensitive_text_command(&command);
+        let result = crate::dispatch::dispatch(command, adapter, permission_report, &item_context);
         let entry = super::result_entry::completed_entry(
             index,
             &commands[index].name,
-            crate::dispatch::dispatch(command, adapter, permission_report, &item_context),
+            crate::cli_args::stdin::redact_result(result, redact),
         );
         let failed = entry["ok"] != true;
         let (entry, oversized) = super::result_entry::bounded_completed_entry(

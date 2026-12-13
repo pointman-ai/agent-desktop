@@ -23,7 +23,7 @@ session or integrity boundary. Services, secure or locked desktops, and another 
 `agent-desktop permissions` to recheck after the user fixes access.
 
 Quote refs in PowerShell: `'@s8f3k2p9:e1'`; a bare `@token` invokes splatting. Use `$env:NAME = 'value'` for environment variables.
-Windows PowerShell 5.1 drops the double quotes in a JSON argument: pass `($json -replace '"','\"')` to `batch`, which has no stdin or file route.
+Windows PowerShell 5.1 drops the double quotes in a JSON argument: pipe the array into `agent-desktop batch -`, or redirect a file with `cmd /c "agent-desktop batch - < batch.json"`, and the JSON never reaches the shell's argument parser. `-` reads stdin until end of input. For the inline argument form, pass `($json -replace '"','\"')`.
 PowerShell appends a line ending to piped text, so `--stdin` keeps it; use `cmd /c "agent-desktop set-value '<ref>' --stdin < file.txt"` for exact text.
 
 ## Platform behavior
