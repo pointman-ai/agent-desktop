@@ -150,6 +150,13 @@ pub trait ObservationOps: Send + Sync {
         false
     }
 
+    /// Whether a shallow capture may trust this adapter's element tokens at all:
+    /// true where tokens are decided per observation, so the shallow walk runs
+    /// first and the census follows only an entry that carries no token.
+    fn may_retain_element_tokens(&self) -> bool {
+        self.retains_element_tokens()
+    }
+
     /// Checks platform-specific context that the saved ref's identity predicate
     /// does not encode, against the token from the same observation that matched
     /// it. This must not take a second live read: rooted finds and drills publish

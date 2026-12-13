@@ -61,6 +61,10 @@ impl ObservationOps for LinuxAdapter {
         crate::tree::menu::menu_resolve::validate_observed_context(entry, observed_token)
     }
 
+    fn may_retain_element_tokens(&self) -> bool {
+        true
+    }
+
     fn resolve_locator_anchor(
         &self,
         entry: &RefEntry,

@@ -92,13 +92,17 @@ impl NodeTraits {
 }
 
 /// Fields needed by one fresh observation; omitted fields remain unknown.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReadPurpose {
     Snapshot,
     Sampling,
     /// A whole-window read that only counts a saved ref's matches: identity
     /// and children, without extents or actions.
     Count,
+    /// A walk that answers a query and publishes no ref: everything identity,
+    /// wrapper classification and a verdict read, but no extents, because the
+    /// request records no rectangle.
+    Query,
     /// The fields a ref's fingerprint hashes: role, name, description, value
     /// for the stable name, and identifiers. No extents, actions or children.
     Identity,
@@ -116,7 +120,12 @@ impl ReadPurpose {
     pub(in crate::tree) fn identity(self) -> bool {
         matches!(
             self,
-            Self::Snapshot | Self::Sampling | Self::Count | Self::Identity | Self::Element
+            Self::Snapshot
+                | Self::Sampling
+                | Self::Count
+                | Self::Identity
+                | Self::Element
+                | Self::Query
         )
     }
 
@@ -129,18 +138,31 @@ impl ReadPurpose {
     }
 
     pub(in crate::tree) fn bounds(self) -> bool {
-        (self.identity() && !matches!(self, Self::Sampling | Self::Count | Self::Identity))
-            || matches!(self, Self::State | Self::Bounds | Self::Frame)
+        matches!(
+            self,
+            Self::Snapshot | Self::Element | Self::State | Self::Bounds | Self::Frame
+        )
     }
 
+    /// Whether the read carries the action names wrapper classification and
+    /// ref allocation decide from, so a walk that only answers a query keeps
+    /// them.
     pub(in crate::tree) fn actions(self) -> bool {
-        matches!(self, Self::Snapshot | Self::Sampling | Self::Element)
+        matches!(
+            self,
+            Self::Snapshot | Self::Sampling | Self::Element | Self::Query
+        )
     }
 
     pub(in crate::tree) fn children(self) -> bool {
         matches!(
             self,
-            Self::Snapshot | Self::Sampling | Self::Count | Self::Structure | Self::Gate
+            Self::Snapshot
+                | Self::Sampling
+                | Self::Count
+                | Self::Query
+                | Self::Structure
+                | Self::Gate
         )
     }
 }

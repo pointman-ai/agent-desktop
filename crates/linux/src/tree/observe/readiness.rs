@@ -272,13 +272,26 @@ fn nested_surface(
 }
 
 /// The walk's own read: identity evidence alone when the request only
-/// resolves a saved ref, the full snapshot read otherwise.
+/// resolves a saved ref, the fields a query needs when it records no rectangle,
+/// the full snapshot read otherwise.
 fn full_read(request: &ObservationRequest) -> ReadPurpose {
     if request.observation_mode.identity_only {
-        ReadPurpose::Count
-    } else {
-        ReadPurpose::Snapshot
+        return ReadPurpose::Count;
     }
+    if publishes_geometry(request) {
+        ReadPurpose::Snapshot
+    } else {
+        ReadPurpose::Query
+    }
+}
+
+/// Whether any node of this walk records a rectangle. A request that publishes
+/// no ref and matches without geometry - `find --count` and the selector wait -
+/// asks for identity, states and actions only, so the walk reads no extents.
+/// Wrapper classification and every verdict still read what they decide from.
+fn publishes_geometry(request: &ObservationRequest) -> bool {
+    request.evidence_for_raw_depth(0).ref_evidence.bounds
+        || request.descendant_evidence().ref_evidence.bounds
 }
 
 /// What the settle loop needs from outside the tree: the walk itself, whether

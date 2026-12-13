@@ -100,3 +100,48 @@ fn both_web_document_roles_require_a_read_non_busy_state() {
         assert!(!ready(&document));
     }
 }
+
+fn locator_request(
+    materialization: agent_desktop_core::LocatorMaterialization,
+    deadline: Deadline,
+) -> ObservationRequest {
+    let query = agent_desktop_core::LocatorQuery {
+        identity: agent_desktop_core::IdentityPredicate {
+            role: Some("button".into()),
+            ..Default::default()
+        },
+        ..agent_desktop_core::LocatorQuery::default()
+    };
+    let resolve = agent_desktop_core::LocatorResolveRequest {
+        selection: agent_desktop_core::LocatorSelection::Count,
+        deadline,
+        max_raw_depth: 50,
+        surface: None,
+        materialization,
+    };
+    ObservationRequest::locator(&query, &resolve, deadline)
+}
+
+/// A count publishes no ref and matches without geometry, so its walk reads no
+/// extents. A selected-match find records a rectangle for the ref it publishes,
+/// and a snapshot records one for every node, so both keep the full read.
+#[test]
+fn a_request_that_records_no_rectangle_reads_no_extents() {
+    let deadline = Deadline::after(5_000).expect("deadline");
+
+    let count = locator_request(agent_desktop_core::LocatorMaterialization::None, deadline);
+    assert!(!publishes_geometry(&count));
+    assert_eq!(full_read(&count), ReadPurpose::Query);
+
+    let selected = locator_request(
+        agent_desktop_core::LocatorMaterialization::SelectedMatches,
+        deadline,
+    );
+    assert!(publishes_geometry(&selected));
+    assert_eq!(full_read(&selected), ReadPurpose::Snapshot);
+
+    let snapshot =
+        ObservationRequest::snapshot(&agent_desktop_core::TreeOptions::default(), deadline);
+    assert!(publishes_geometry(&snapshot));
+    assert_eq!(full_read(&snapshot), ReadPurpose::Snapshot);
+}
