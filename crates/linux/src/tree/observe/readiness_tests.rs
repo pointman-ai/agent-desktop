@@ -122,26 +122,46 @@ fn locator_request(
     ObservationRequest::locator(&query, &resolve, deadline)
 }
 
-/// A count publishes no ref and matches without geometry, so its walk reads no
-/// extents. A selected-match find records a rectangle for the ref it publishes,
-/// and a snapshot records one for every node, so both keep the full read.
+/// A stateless count publishes no ref and matches without geometry, so its walk
+/// reads no extents. A count that filters by state still needs extents so
+/// `offscreen` clipping stays accurate, and a selected-match find or snapshot
+/// records rectangles, so all three keep the full read.
 #[test]
 fn a_request_that_records_no_rectangle_reads_no_extents() {
     let deadline = Deadline::after(5_000).expect("deadline");
 
     let count = locator_request(agent_desktop_core::LocatorMaterialization::None, deadline);
-    assert!(!publishes_geometry(&count));
+    assert!(!needs_geometry(&count));
     assert_eq!(full_read(&count), ReadPurpose::Query);
+
+    let mut offscreen_query = agent_desktop_core::LocatorQuery::default();
+    offscreen_query
+        .states
+        .push(agent_desktop_core::StatePredicate {
+            token: "offscreen".into(),
+            expected: Some(true),
+        });
+    let offscreen_resolve = agent_desktop_core::LocatorResolveRequest {
+        selection: agent_desktop_core::LocatorSelection::Count,
+        deadline,
+        max_raw_depth: 50,
+        surface: None,
+        materialization: agent_desktop_core::LocatorMaterialization::None,
+    };
+    let offscreen_count =
+        ObservationRequest::locator(&offscreen_query, &offscreen_resolve, deadline);
+    assert!(needs_geometry(&offscreen_count));
+    assert_eq!(full_read(&offscreen_count), ReadPurpose::Snapshot);
 
     let selected = locator_request(
         agent_desktop_core::LocatorMaterialization::SelectedMatches,
         deadline,
     );
-    assert!(publishes_geometry(&selected));
+    assert!(needs_geometry(&selected));
     assert_eq!(full_read(&selected), ReadPurpose::Snapshot);
 
     let snapshot =
         ObservationRequest::snapshot(&agent_desktop_core::TreeOptions::default(), deadline);
-    assert!(publishes_geometry(&snapshot));
+    assert!(needs_geometry(&snapshot));
     assert_eq!(full_read(&snapshot), ReadPurpose::Snapshot);
 }

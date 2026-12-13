@@ -278,20 +278,20 @@ fn full_read(request: &ObservationRequest) -> ReadPurpose {
     if request.observation_mode.identity_only {
         return ReadPurpose::Count;
     }
-    if publishes_geometry(request) {
+    if needs_geometry(request) {
         ReadPurpose::Snapshot
     } else {
         ReadPurpose::Query
     }
 }
 
-/// Whether any node of this walk records a rectangle. A request that publishes
-/// no ref and matches without geometry - `find --count` and the selector wait -
-/// asks for identity, states and actions only, so the walk reads no extents.
-/// Wrapper classification and every verdict still read what they decide from.
-fn publishes_geometry(request: &ObservationRequest) -> bool {
-    request.evidence_for_raw_depth(0).ref_evidence.bounds
-        || request.descendant_evidence().ref_evidence.bounds
+/// Whether this walk records a rectangle or evaluates states derived from
+/// geometry (such as `offscreen` clipping). A stateless query that publishes no
+/// ref reads no extents.
+fn needs_geometry(request: &ObservationRequest) -> bool {
+    let root = request.evidence_for_raw_depth(0);
+    let descendants = request.descendant_evidence();
+    root.ref_evidence.bounds || descendants.ref_evidence.bounds || root.states || descendants.states
 }
 
 /// What the settle loop needs from outside the tree: the walk itself, whether
