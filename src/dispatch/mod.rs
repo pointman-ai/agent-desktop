@@ -40,14 +40,26 @@ use serde_json::Value;
 use crate::cli::Commands;
 
 pub(crate) fn dispatch(
+    cmd: Commands,
+    adapter: &dyn PlatformAdapter,
+    permission_report: &PermissionReport,
+    context: &CommandContext,
+) -> Result<Value, AppError> {
+    dispatch_with_batch(cmd, None, adapter, permission_report, context)
+}
+
+/// Runs one command. `batch` carries the entries the CLI already parsed, so a
+/// top-level batch never reads its JSON again.
+pub(crate) fn dispatch_with_batch(
     mut cmd: Commands,
+    batch: Option<crate::batch::ParsedBatch>,
     adapter: &dyn PlatformAdapter,
     permission_report: &PermissionReport,
     context: &CommandContext,
 ) -> Result<Value, AppError> {
     let read_only = !cmd.is_mutating();
     let stdin = crate::cli_args::stdin::input(&mut cmd).is_some();
-    let result = dispatch_command(cmd, adapter, permission_report, context)
+    let result = dispatch_command(cmd, batch, adapter, permission_report, context)
         .map_err(|error| settle_then_explain(adapter, error, read_only));
     crate::cli_args::stdin::redact_result(result, stdin)
 }
@@ -71,6 +83,7 @@ fn explain_failure(adapter: &dyn PlatformAdapter, error: AppError) -> AppError {
 
 fn dispatch_command(
     cmd: Commands,
+    batch: Option<crate::batch::ParsedBatch>,
     adapter: &dyn PlatformAdapter,
     permission_report: &PermissionReport,
     context: &CommandContext,
@@ -158,7 +171,12 @@ fn dispatch_command(
         }
         Commands::Permissions(args) => system::permissions(args, adapter, permission_report),
         Commands::Version => commands::version::execute(),
-        Commands::Batch(args) => crate::batch::execute(args, adapter, permission_report, context),
+        Commands::Batch(args) => match batch {
+            Some(parsed) => {
+                crate::batch::execute_parsed(args, parsed, adapter, permission_report, context)
+            }
+            None => crate::batch::execute(args, adapter, permission_report, context),
+        },
         Commands::Skills(args) => system::skills(args),
         Commands::Session(args) => session::dispatch(args, adapter, context),
         Commands::CursorOverlay(args) => cursor_overlay::dispatch(args, adapter, context),

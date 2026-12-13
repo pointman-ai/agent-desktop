@@ -276,11 +276,16 @@ fn execute_with_adapter(
 
     let adapter = build_adapter();
     let adapter: &dyn agent_desktop_core::PlatformAdapter = &adapter;
-    let report = command_policy::admit(&cmd, || {
+    let command_policy::Admission { report, batch } = command_policy::admit(&cmd, |scope| {
+        let scope = command_policy::debug_scope(scope, debug.debug);
         deadline
             .map_or_else(agent_desktop_core::Deadline::standard, Ok)
             .map_err(AppError::from)
-            .and_then(|deadline| adapter.permission_report(deadline).map_err(AppError::from))
+            .and_then(|deadline| {
+                adapter
+                    .permission_report_for(scope, deadline)
+                    .map_err(AppError::from)
+            })
             .map_err(pre_dispatch_error)
     })?;
     command_policy::preflight_context(&cmd, context)?;
@@ -306,7 +311,7 @@ fn execute_with_adapter(
     if let Some(deadline) = deadline.filter(|deadline| deadline.is_expired()) {
         return Err(pre_dispatch_error(deadline.timeout_error().into()));
     }
-    let mut result = dispatch::dispatch(cmd, adapter, &report, context);
+    let mut result = dispatch::dispatch_with_batch(cmd, batch, adapter, &report, context);
     if let Some(capture) = capture {
         capture.finish(&mut result, adapter, context);
     }

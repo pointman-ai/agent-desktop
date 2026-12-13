@@ -166,7 +166,7 @@ pub use system::launch_guidance::LaunchGuidance;
 pub use system::launch_refusal::already_running as launch_already_running;
 pub use system::operation_report::OperationReport;
 pub use system::operation_target::OperationTarget;
-pub use system::permission_report::{PermissionReport, SessionAvailability};
+pub use system::permission_report::{PermissionReport, PermissionScope, SessionAvailability};
 pub use system::permission_state::PermissionState;
 pub use system::process_id::ProcessId;
 pub use system::process_identity::ProcessIdentity;

@@ -3,9 +3,14 @@ use crate::cli::Commands;
 use crate::cli_args::{
     RefArgs, ScreenshotArgs, SnapshotArgs, WindowScope, snapshot_tree::SnapshotTreeArgs,
 };
-use agent_desktop_core::{PermissionReport, PermissionState};
+use agent_desktop_core::{PermissionReport, PermissionScope, PermissionState};
 
 const VALID_REF_ID: &str = "@s8f3k2p9:e1";
+
+/// A command reads a permission report exactly when its scope is not empty.
+fn requires_permission_report(cmd: &Commands) -> bool {
+    !permission_scope(cmd).is_empty()
+}
 
 #[test]
 fn permission_report_is_collected_only_for_permission_consumers() {
@@ -203,11 +208,17 @@ fn denied_report() -> PermissionReport {
 }
 
 fn cli_wait(arguments: &[&str]) -> Commands {
+    let mut argv = vec!["wait"];
+    argv.extend_from_slice(arguments);
+    cli(&argv)
+}
+
+fn cli(arguments: &[&str]) -> Commands {
     use clap::Parser;
-    let mut argv = vec!["agent-desktop", "wait"];
+    let mut argv = vec!["agent-desktop"];
     argv.extend_from_slice(arguments);
     crate::cli::Cli::try_parse_from(argv)
-        .expect("wait parses")
+        .expect("command parses")
         .command
         .expect("subcommand is present")
 }
@@ -295,7 +306,7 @@ fn a_mixed_up_wait_is_invalid_args_even_when_permission_is_denied() {
 #[test]
 fn a_mixed_up_wait_is_refused_before_the_permission_report_is_read() {
     let command = cli_wait(&["--count", "2"]);
-    let error = admit(&command, || panic!("the report must not be read")).unwrap_err();
+    let error = admit(&command, |_| panic!("the report must not be read")).unwrap_err();
     assert_eq!(error.code(), "INVALID_ARGS");
 }
 
@@ -311,7 +322,7 @@ fn a_bad_batch_entry_is_refused_before_the_permission_report_is_read() {
         timeout_ms: 1,
     });
 
-    let error = admit(&command, || panic!("the report must not be read")).unwrap_err();
+    let error = admit(&command, |_| panic!("the report must not be read")).unwrap_err();
 
     assert_eq!(error.code(), "INVALID_ARGS");
 }
@@ -331,4 +342,57 @@ fn a_batch_asks_for_a_permission_report_only_when_an_entry_reads_one() {
     assert!(needs(reads));
     assert!(needs(r#"[{"command":"status","args":{}}]"#));
     assert!(needs("not json"));
+}
+
+#[test]
+fn accessibility_commands_request_only_the_accessibility_scope() {
+    for command in [
+        cli(&["snapshot"]),
+        cli(&["click", VALID_REF_ID]),
+        cli(&["get", VALID_REF_ID]),
+        cli(&["find", "--text", "Save"]),
+        cli_wait(&["--text", "hi"]),
+    ] {
+        assert_eq!(
+            permission_scope(&command),
+            PermissionScope::ACCESSIBILITY,
+            "{}",
+            command.name()
+        );
+    }
+}
+
+#[test]
+fn a_screenshot_requests_screen_recording_and_adds_accessibility_for_a_window() {
+    assert_eq!(
+        permission_scope(&cli(&["screenshot"])),
+        PermissionScope::SCREEN_RECORDING
+    );
+    for arguments in [
+        &["screenshot", "--app", "Finder"][..],
+        &["screenshot", "--window-id", "w-1"],
+    ] {
+        assert_eq!(
+            permission_scope(&cli(arguments)),
+            PermissionScope::ACCESSIBILITY_AND_SCREEN_RECORDING,
+            "{arguments:?}"
+        );
+    }
+}
+
+#[test]
+fn status_and_permissions_request_every_permission() {
+    for command in [Commands::Status, cli(&["permissions"])] {
+        assert_eq!(permission_scope(&command), PermissionScope::ALL);
+    }
+}
+
+#[test]
+fn visual_debug_adds_screen_recording_to_the_scope() {
+    let scope = PermissionScope::ACCESSIBILITY;
+    assert_eq!(debug_scope(scope, false), scope);
+    assert_eq!(
+        debug_scope(scope, true),
+        PermissionScope::ACCESSIBILITY_AND_SCREEN_RECORDING
+    );
 }
