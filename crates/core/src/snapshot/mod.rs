@@ -236,7 +236,24 @@ pub fn run_with_context(
     context: &CommandContext,
     timeout_ms: u64,
 ) -> Result<SnapshotResult, AppError> {
-    let deadline = crate::Deadline::after(timeout_ms)?;
+    run_within(
+        adapter,
+        opts,
+        target,
+        context,
+        crate::Deadline::after(timeout_ms)?,
+    )
+}
+
+/// [`run_with_context`] spending from a deadline the caller already holds, so a
+/// command that goes on to probe elements keeps one budget for the whole run.
+pub fn run_within(
+    adapter: &dyn PlatformAdapter,
+    opts: &TreeOptions,
+    target: &SnapshotTarget,
+    context: &CommandContext,
+    deadline: crate::Deadline,
+) -> Result<SnapshotResult, AppError> {
     let owners = surface_target::resolve_owners(
         adapter,
         target.app_name,
