@@ -9,9 +9,7 @@ use crate::LinuxAdapter;
 
 use crate::system::display::session_capabilities::SessionCapabilities;
 use crate::system::target::Target;
-use crate::tree::{
-    get_element_bounds, get_live_actions, get_live_element, get_live_state, hit_test,
-};
+use crate::tree::{get_element_bounds, get_live_element, get_live_state, hit_test};
 
 fn caps() -> std::sync::Arc<SessionCapabilities> {
     SessionCapabilities::current()
@@ -119,18 +117,6 @@ impl ObservationOps for LinuxAdapter {
             Target::Tray(target) => crate::system::tray::live_element(target, deadline)
                 .map(|element| Some(element.state)),
             _ => get_live_state(self.bus(), &caps(), handle, deadline),
-        }
-    }
-
-    fn get_live_actions(
-        &self,
-        handle: &NativeHandle,
-        deadline: Deadline,
-    ) -> Result<Option<Vec<String>>, AdapterError> {
-        match Target::of(handle) {
-            Target::Tray(target) => crate::system::tray::live_element(target, deadline)
-                .map(|element| Some(element.available_actions)),
-            _ => get_live_actions(self.bus(), &caps(), handle, deadline),
         }
     }
 

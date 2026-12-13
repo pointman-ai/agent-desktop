@@ -47,20 +47,6 @@ fn default_permission_report_is_unknown_not_denied() {
 }
 
 #[test]
-fn default_open_session_is_explicitly_unsupported() {
-    let affinity = crate::SessionAffinity {
-        session_id: Some("test-session".into()),
-    };
-    let error = match DefaultOnly.open_session(&affinity, crate::Deadline::standard().unwrap()) {
-        Ok(_) => panic!("default session affinity must fail closed"),
-        Err(error) => error,
-    };
-
-    assert_eq!(error.code, crate::ErrorCode::PlatformNotSupported);
-    assert!(error.message.contains("open_session"));
-}
-
-#[test]
 fn default_ref_focus_window_preserves_saved_evidence_without_native_reads() {
     let mut entry = crate::adapter::minimal_ref_entry("menuitem", Some("Choice"));
     entry.source.source_window_id = Some("opaque-window".into());

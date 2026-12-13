@@ -213,7 +213,7 @@ pub(crate) async fn read_node_limited(
     let (first, second) = join(
         join4(
             async {
-                if purpose.identity() || purpose == ReadPurpose::Actions {
+                if purpose.identity() {
                     Some(
                         join4(
                             call(
