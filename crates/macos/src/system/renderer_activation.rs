@@ -2,7 +2,14 @@ use crate::tree::renderer_probe;
 use agent_desktop_core::{AdapterError, Deadline, DeliverySemantics, ErrorCode, ProcessIdentity};
 use std::time::Duration;
 
-const ENHANCED_ACTIVATION_DELAY: Duration = Duration::from_secs(2);
+#[path = "renderer_readiness.rs"]
+mod renderer_readiness;
+
+#[path = "renderer_web_surface.rs"]
+mod renderer_web_surface;
+
+const ENHANCED_SETTLE_CAP: Duration = Duration::from_secs(2);
+const ENHANCED_MIN_BUDGET: Duration = Duration::from_millis(50);
 
 pub(crate) fn activate(process: ProcessIdentity, deadline: Deadline) -> Result<(), AdapterError> {
     let identity =
@@ -37,12 +44,7 @@ fn enable_attribute(
 ) -> Result<(), AdapterError> {
     use core_foundation::{base::TCFType, boolean::CFBoolean, string::CFString};
 
-    let settle_delay = if attribute_name == renderer_probe::ENHANCED {
-        ENHANCED_ACTIVATION_DELAY
-    } else {
-        Duration::ZERO
-    };
-    if deadline.remaining() <= settle_delay {
+    if deadline.remaining() <= ENHANCED_MIN_BUDGET {
         return Err(not_delivered(deadline.timeout_error()));
     }
     let attribute = CFString::new(attribute_name);
@@ -66,7 +68,9 @@ fn enable_attribute(
         )
         .with_disposition(DeliverySemantics::not_delivered()));
     }
-    std::thread::sleep(deadline.remaining().min(settle_delay));
+    if attribute_name == renderer_probe::ENHANCED {
+        renderer_readiness::wait_for_enhanced_readiness(application, deadline);
+    }
     if deadline.is_expired() {
         return Err(deadline
             .timeout_error()
@@ -138,7 +142,7 @@ mod tests {
     #[test]
     fn enhanced_activation_with_insufficient_budget_never_touches_native_handle() {
         let application = crate::tree::AXElement(std::ptr::null_mut());
-        let deadline = Deadline::after(1_000).unwrap();
+        let deadline = Deadline::after(20).unwrap();
         let error = enable_attribute(&application, renderer_probe::ENHANCED, deadline).unwrap_err();
         assert_eq!(error.code, ErrorCode::Timeout);
         assert_eq!(error.disposition, DeliverySemantics::not_delivered());
