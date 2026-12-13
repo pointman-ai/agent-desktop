@@ -146,20 +146,68 @@ mod imp {
         role_complete: bool,
         subrole_complete: bool,
     ) -> bool {
-        if !role_complete || !subrole_complete || role.is_none() {
+        if !role_complete || !subrole_complete {
             return false;
         }
-        let secure = role == Some("AXSecureTextField") || subrole == Some("AXSecureTextField");
-        if secure {
+        let Some(role) = role else {
+            return false;
+        };
+        if role == "AXSecureTextField" || subrole == Some("AXSecureTextField") {
+            return false;
+        }
+        let canonical = crate::tree::roles::ax_role_and_subrole_to_str(role, subrole);
+        if is_non_value_role(canonical) {
             return false;
         }
         requirements.value
-            || (requirements.name && role == Some("AXStaticText"))
-            || (requirements.states
-                && role.is_some_and(|role| {
-                    let canonical = crate::tree::roles::ax_role_and_subrole_to_str(role, subrole);
-                    crate::tree::roles::is_toggleable_role(canonical) || canonical == "button"
-                }))
+            || (requirements.name && role == "AXStaticText")
+            || (requirements.states && wants_state_value(role, subrole))
+    }
+
+    /// Pure structural container, chrome, and landmark roles that never carry a
+    /// scalar `AXValue`, so reading one is a wasted round trip. Generic groups,
+    /// rows, cells, and treeitems are intentionally kept because SwiftUI,
+    /// WebKit, and spreadsheet tables can surface values on them.
+    fn is_non_value_role(canonical: &str) -> bool {
+        matches!(
+            canonical,
+            "application"
+                | "window"
+                | "scrollarea"
+                | "toolbar"
+                | "menu"
+                | "sheet"
+                | "drawer"
+                | "popover"
+                | "webarea"
+                | "image"
+                | "link"
+                | "list"
+                | "table"
+                | "outline"
+                | "column"
+                | "tablist"
+                | "radiogroup"
+                | "ruler"
+                | "matte"
+                | "layoutitem"
+                | "banner"
+                | "complementary"
+                | "contentinfo"
+                | "form"
+                | "main"
+                | "navigation"
+                | "search"
+                | "region"
+                | "article"
+                | "tabpanel"
+                | "separator"
+        )
+    }
+
+    fn wants_state_value(role: &str, subrole: Option<&str>) -> bool {
+        let canonical = crate::tree::roles::ax_role_and_subrole_to_str(role, subrole);
+        crate::tree::roles::is_toggleable_role(canonical) || canonical == "button"
     }
 
     pub(crate) fn requested_indices(mask: u32) -> impl Iterator<Item = usize> {
@@ -177,107 +225,5 @@ pub(crate) use imp::{
 };
 
 #[cfg(all(test, target_os = "macos"))]
-mod tests {
-    use super::*;
-    use crate::tree::properties::node_attribute_status::{
-        AX_DOM_IDENTIFIER, AX_IDENTIFIER, DESCRIPTION, LABEL, PLACEHOLDER, POSITION, ROLE, SIZE,
-        SUBROLE, TITLE, TITLE_ELEMENT, VALUE,
-    };
-    use agent_desktop_core::EvidenceRequirements;
-
-    #[test]
-    fn role_plan_requests_role_and_subrole_instead_of_every_attribute() {
-        let requirements = EvidenceRequirements {
-            role: true,
-            ..EvidenceRequirements::default()
-        };
-
-        assert_eq!(attribute_mask(requirements).count_ones(), 2);
-        assert_eq!(
-            attribute_mask(EvidenceRequirements::snapshot()).count_ones(),
-            NODE_ATTRIBUTE_COUNT as u32
-        );
-    }
-
-    #[test]
-    fn name_plan_avoids_actions_bounds_states_and_identifiers() {
-        let requirements = EvidenceRequirements {
-            role: true,
-            name: true,
-            ..EvidenceRequirements::default()
-        };
-        let requested = requested_indices(attribute_mask(requirements)).collect::<Vec<_>>();
-
-        assert_eq!(
-            requested,
-            [
-                ROLE,
-                TITLE,
-                DESCRIPTION,
-                VALUE,
-                LABEL,
-                PLACEHOLDER,
-                TITLE_ELEMENT,
-                SUBROLE
-            ]
-        );
-    }
-
-    #[test]
-    fn role_only_selected_anchor_plan_is_exactly_six_cheap_attributes() {
-        let mut requirements = EvidenceRequirements {
-            role: true,
-            identifiers: true,
-            ..EvidenceRequirements::default()
-        };
-        requirements.ref_evidence.bounds = true;
-        let requested = requested_indices(attribute_mask(requirements)).collect::<Vec<_>>();
-
-        assert_eq!(
-            requested,
-            [
-                ROLE,
-                AX_IDENTIFIER,
-                AX_DOM_IDENTIFIER,
-                POSITION,
-                SIZE,
-                SUBROLE
-            ]
-        );
-    }
-
-    #[test]
-    fn value_plan_never_fetches_secure_text_content() {
-        let requirements = EvidenceRequirements::snapshot();
-
-        assert!(!should_read_value(
-            requirements,
-            Some("AXTextField"),
-            Some("AXSecureTextField"),
-            true,
-            true,
-        ));
-        assert!(should_read_value(
-            requirements,
-            Some("AXTextField"),
-            None,
-            true,
-            true,
-        ));
-        assert!(!should_read_value(requirements, None, None, false, true,));
-        assert!(!should_read_value(
-            requirements,
-            Some("AXTextField"),
-            None,
-            true,
-            false,
-        ));
-        assert_eq!(
-            safe_attribute_mask(requirements)
-                & crate::tree::properties::node_attribute_status::attribute_bit(
-                    crate::tree::properties::node_attribute_status::VALUE
-                ),
-            0
-        );
-    }
-}
+#[path = "node_attribute_names_tests.rs"]
+mod tests;

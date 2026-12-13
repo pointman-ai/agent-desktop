@@ -37,6 +37,7 @@ impl LocatorTraversal {
         root: AXElement,
         source: ObservationSource,
     ) -> Result<(ObservedTree, bool, bool, agent_desktop_core::LocatorStats), AdapterError> {
+        let _processes = crate::tree::resolve::retained::ObservedProcesses::open();
         self.arena.add_handles(1);
         let root = self.visit(root, 0, 0)?;
         let complete = self.arena.structurally_complete;

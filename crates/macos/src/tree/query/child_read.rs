@@ -2,10 +2,7 @@ use crate::tree::AXElement;
 use agent_desktop_core::Deadline;
 
 use super::{
-    child_page::{
-        PrefixReadError, is_absent_for_read, is_absent_leaf_prefix, is_leaf_children_read,
-        read_paged_prefix,
-    },
+    child_page::{PrefixReadError, is_absent_for_read, is_leaf_children_read, read_paged_prefix},
     child_read_status::ChildReadStatus,
     child_source::ChildIndices,
     child_source_availability::ChildSourceAvailability,
@@ -67,9 +64,19 @@ impl ChildRead {
         let expected = usize::from(index < initial_count);
         let complete = !status.count_changed && elements.len() == expected;
         elements.truncate(expected);
+        Self::from_source(elements, final_count, complete, status)
+    }
+
+    /// The read a source answered with these elements and this total count.
+    fn from_source(
+        elements: Vec<AXElement>,
+        total_count: usize,
+        complete: bool,
+        status: ChildReadStatus,
+    ) -> Self {
         Self {
             elements,
-            total_count: final_count,
+            total_count,
             complete,
             source_indices: ChildIndices::Contiguous(0),
             source_availability: ChildSourceAvailability::Available,
@@ -86,7 +93,8 @@ impl ChildRead {
 #[cfg(target_os = "macos")]
 mod imp {
     use super::super::{
-        child_page::copy_page, child_read_budget::ChildReadBudget,
+        child_page::{PagedPrefix, copy_page},
+        child_read_budget::ChildReadBudget,
         child_read_telemetry as telemetry,
     };
     use super::*;
@@ -138,68 +146,98 @@ mod imp {
         deadline: Deadline,
     ) -> ChildRead {
         let budget = budget.into();
-        let (max_elements, boundary) = (budget.max_elements, budget.boundary);
-        let count_deadline = super::super::child_read_budget::count_deadline(boundary, deadline);
         let mut status = ChildReadStatus::default();
         if check_deadline(deadline, &mut status).is_err() {
             return ChildRead::failed(status);
         }
+        if budget.max_elements == 0 {
+            return read_child_count(
+                element,
+                (attribute, role),
+                budget.boundary,
+                deadline,
+                status,
+            );
+        }
         status.attempts += 1;
-        let count = match child_count(element, attribute, count_deadline) {
-            Ok(count) => count,
+        read_child_prefix(
+            element,
+            (attribute, role),
+            budget.max_elements,
+            deadline,
+            status,
+        )
+    }
+
+    /// A read that copies no child asks the source only how many it holds, which
+    /// is the count a boundary node reports as the children it left unobserved.
+    fn read_child_count(
+        element: &AXElement,
+        (attribute, role): (&str, Option<&str>),
+        boundary: bool,
+        deadline: Deadline,
+        mut status: ChildReadStatus,
+    ) -> ChildRead {
+        status.attempts += 1;
+        let count_deadline = super::super::child_read_budget::count_deadline(boundary, deadline);
+        match child_count(element, attribute, count_deadline) {
+            Ok(count) => ChildRead::from_source(Vec::new(), count, true, status),
             Err(error) if is_absent_for_read(attribute, role, error) => {
-                return ChildRead::unavailable(status);
+                ChildRead::unavailable(status)
             }
             Err(error) => {
                 telemetry::record(&mut status, attribute, "initial_count", error, None);
-                return read_without_count(
-                    element,
-                    (attribute, role),
-                    max_elements,
-                    deadline,
-                    status,
-                );
+                ChildRead::failed(status)
             }
-        };
-        let requested = count.min(max_elements);
-        let mut complete = true;
-        let mut elements = match read_prefix(element, attribute, requested, deadline, &mut status) {
-            Ok(elements) => elements,
-            Err(error) if is_absent_leaf_prefix(attribute, role, count, error) => {
+        }
+    }
+
+    /// One page walk past the element budget decides the read on its own: a
+    /// source that stops before that page fills holds no more children, so what
+    /// it returned is the whole list and their own count. Only a full probe
+    /// leaves a tail, and only then is a separate count worth another IPC.
+    fn read_child_prefix(
+        element: &AXElement,
+        (attribute, role): (&str, Option<&str>),
+        max_elements: usize,
+        deadline: Deadline,
+        mut status: ChildReadStatus,
+    ) -> ChildRead {
+        let probe = max_elements.saturating_add(1);
+        let prefix = match read_prefix(element, attribute, probe, deadline, &mut status) {
+            Ok(prefix) => prefix,
+            Err(error)
+                if !error.had_progress && is_absent_for_read(attribute, role, error.error) =>
+            {
                 return ChildRead::unavailable(status);
             }
             Err(error) => {
-                telemetry::record(&mut status, attribute, "prefix", error.error, Some(count));
-                complete = false;
-                Vec::new()
+                telemetry::record(&mut status, attribute, "prefix", error.error, None);
+                return ChildRead::failed(status);
             }
         };
-        complete &= elements.len() == requested;
-        let final_count = if super::super::child_read_plan::needs_recount(requested) {
-            match stable_count(element, attribute, deadline, &mut status) {
-                Ok(final_count) => final_count,
-                Err(error) => {
-                    telemetry::record(&mut status, attribute, "stable_count", error, Some(count));
-                    complete = false;
-                    count
-                }
-            }
-        } else {
-            count
-        };
-        if count != final_count {
-            status.count_changed = true;
-            complete = false;
-            elements.truncate(final_count);
+        let mut elements = prefix.elements;
+        if prefix.stalled {
+            let total_count = elements.len();
+            return ChildRead::from_source(elements, total_count, true, status);
         }
-        ChildRead {
-            elements,
-            total_count: final_count,
-            complete,
-            source_indices: ChildIndices::Contiguous(0),
-            source_availability: ChildSourceAvailability::Available,
-            prefix_certain: complete,
-            status,
+        elements.truncate(max_elements);
+        let count = if super::super::child_read_plan::needs_recount(probe) {
+            stable_count(element, attribute, deadline, &mut status)
+        } else {
+            Ok(probe)
+        };
+        match count {
+            Ok(count) if count < probe => {
+                status.count_changed = true;
+                elements.truncate(count);
+                ChildRead::from_source(elements, count, false, status)
+            }
+            Ok(count) => ChildRead::from_source(elements, count, true, status),
+            Err(error) => {
+                telemetry::record(&mut status, attribute, "stable_count", error, Some(probe));
+                ChildRead::from_source(elements, probe, false, status)
+            }
         }
     }
 
@@ -267,43 +305,6 @@ mod imp {
         ChildRead::indexed(elements, initial_count, index, final_count, status)
     }
 
-    /// A responder can serve the values of an attribute while failing to answer
-    /// its count inside the count budget — Xcode does this for `AXWindows`. The
-    /// count is only an optimisation, so a short read still proves the elements
-    /// it returned; only a full page leaves the tail unknown.
-    pub(super) fn read_without_count(
-        element: &AXElement,
-        target: (&str, Option<&str>),
-        max_elements: usize,
-        deadline: Deadline,
-        mut status: ChildReadStatus,
-    ) -> ChildRead {
-        let (attribute, role) = target;
-        if max_elements == 0 {
-            return ChildRead::failed(status);
-        }
-        let elements = match read_prefix(element, attribute, max_elements, deadline, &mut status) {
-            Ok(elements) => elements,
-            Err(error) => {
-                if !error.had_progress && is_absent_for_read(attribute, role, error.error) {
-                    return ChildRead::unavailable(status);
-                }
-                telemetry::record(&mut status, attribute, "prefix", error.error, None);
-                return ChildRead::failed(status);
-            }
-        };
-        let saturated = elements.len() == max_elements;
-        ChildRead {
-            total_count: elements.len() + usize::from(saturated),
-            elements,
-            complete: !saturated,
-            source_indices: ChildIndices::Contiguous(0),
-            source_availability: ChildSourceAvailability::Available,
-            prefix_certain: !saturated,
-            status,
-        }
-    }
-
     fn child_count(element: &AXElement, attribute: &str, deadline: Deadline) -> Result<usize, i32> {
         let attribute = CFString::new(attribute);
         crate::tree::properties::ax_ipc::attribute_value_count(
@@ -313,21 +314,28 @@ mod imp {
         )
     }
 
+    /// Copies up to `requested` child elements. The flag says whether the source
+    /// stopped answering before the request was filled, which is the end of its
+    /// list rather than a stalled cursor: there was nothing left at that offset.
+    /// A source refuses an offset at or past its end with an argument error
+    /// instead of an empty page, so that answer is the end of the list too: it
+    /// is how an element with no children answers the very first page.
     fn read_prefix(
         element: &AXElement,
         attribute: &str,
         requested: usize,
         deadline: Deadline,
         status: &mut ChildReadStatus,
-    ) -> Result<Vec<AXElement>, PrefixReadError> {
-        let result = read_paged_prefix(requested, CHILD_PAGE_SIZE, |index, page_len| {
+    ) -> Result<PagedPrefix<AXElement>, PrefixReadError> {
+        read_paged_prefix(requested, CHILD_PAGE_SIZE, |index, page_len| {
             check_deadline(deadline, status)
                 .map_err(|_| accessibility_sys::kAXErrorCannotComplete)?;
             status.attempts += 1;
-            copy_page(element, attribute, index, page_len, deadline)
-        })?;
-        status.cursor_stalled |= result.stalled;
-        Ok(result.elements)
+            match copy_page(element, attribute, index, page_len, deadline) {
+                Err(accessibility_sys::kAXErrorIllegalArgument) => Ok(Vec::new()),
+                page => page,
+            }
+        })
     }
 
     fn stable_count(

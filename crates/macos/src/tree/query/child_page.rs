@@ -7,7 +7,7 @@ use core_foundation::{base::TCFType, string::CFString};
 use core_foundation_sys::base::{CFIndex, CFTypeRef};
 
 use crate::tree::AXElement;
-use crate::tree::properties::{ax_absence, ax_value, cf_type::created_cf_array};
+use crate::tree::properties::{ax_value, cf_type::created_cf_array};
 
 pub(crate) struct PagedPrefix<T> {
     pub(crate) elements: Vec<T>,
@@ -79,19 +79,6 @@ pub(crate) fn is_absent_for_read(attribute: &str, role: Option<&str>, error: i32
         || error == kAXErrorNoValue
         || error == kAXErrorNotImplemented
         || (error == kAXErrorFailure && is_leaf_children_read(attribute, role))
-}
-
-/// Whether a single-child leaf `AXChildren` read failed as absent.
-pub(crate) fn is_absent_leaf_prefix(
-    attribute: &str,
-    role: Option<&str>,
-    count: usize,
-    error: PrefixReadError,
-) -> bool {
-    count == 1
-        && !error.had_progress
-        && is_leaf_children_read(attribute, role)
-        && ax_absence::is_absent_attribute_error(error.error)
 }
 
 /// Copies one native page of attribute values into retained elements.

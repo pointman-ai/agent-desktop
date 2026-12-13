@@ -47,9 +47,13 @@ pub(crate) fn read_node(
         return Err(permission_error("attributes"));
     }
     let raw_role = read.attrs.role.as_deref();
-    let token = crate::tree::resolve::retained::capture(element, deadline)
-        .ok()
-        .flatten();
+    let token = if requirements.identifiers {
+        crate::tree::resolve::retained::capture(element, deadline)
+            .ok()
+            .flatten()
+    } else {
+        None
+    };
     let grid_cell = (requirements.identifiers
         && grid_position::takes_address(raw_role, token.is_some()))
     .then(|| grid_position::read_cell_identifier(element, deadline))
