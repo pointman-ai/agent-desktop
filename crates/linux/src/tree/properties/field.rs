@@ -2,23 +2,35 @@ use crate::tree::properties::cell_place::GridRead;
 use std::collections::BTreeMap;
 
 /// The outcome of reading one piece of a node: the value, a confirmed
-/// absence, or a failed read. A failure is never turned into a default.
+/// absence, a field the read's purpose never asked for, or a failed read. A
+/// failure is never turned into a default, and neither is a field that was
+/// never requested.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Field<T> {
     Present(T),
     Absent,
+    NotRequested,
     Failed(String),
 }
 
 impl<T> Field<T> {
+    /// Whether a read that was made failed. A field the purpose did not ask for
+    /// was never read, so it is not a failure.
     pub(crate) fn is_failed(&self) -> bool {
         matches!(self, Self::Failed(_))
+    }
+
+    /// Whether the value is unknown: a failed read, or a read the purpose did
+    /// not ask for. Neither one is a confirmed absence.
+    pub(crate) fn is_unread(&self) -> bool {
+        matches!(self, Self::Failed(_) | Self::NotRequested)
     }
 
     pub(crate) fn map<U>(self, convert: impl FnOnce(T) -> U) -> Field<U> {
         match self {
             Self::Present(value) => Field::Present(convert(value)),
             Self::Absent => Field::Absent,
+            Self::NotRequested => Field::NotRequested,
             Self::Failed(detail) => Field::Failed(detail),
         }
     }
@@ -26,18 +38,19 @@ impl<T> Field<T> {
     pub(crate) fn present(&self) -> Option<&T> {
         match self {
             Self::Present(value) => Some(value),
-            Self::Absent | Self::Failed(_) => None,
+            Self::Absent | Self::NotRequested | Self::Failed(_) => None,
         }
     }
 }
 
 impl Field<String> {
-    /// Whether the text is empty or absent; a failed read is not blank.
+    /// Whether the text is empty or absent; a failed or unrequested read is not
+    /// blank.
     pub(crate) fn is_blank(&self) -> bool {
         match self {
             Self::Present(text) => text.trim().is_empty(),
             Self::Absent => true,
-            Self::Failed(_) => false,
+            Self::NotRequested | Self::Failed(_) => false,
         }
     }
 
@@ -67,6 +80,17 @@ impl NodeProperties {
             grid: GridRead::default(),
         }
     }
+
+    /// The properties of a node whose read did not ask for them.
+    pub(crate) fn not_requested() -> Self {
+        Self {
+            name: Field::NotRequested,
+            description: Field::NotRequested,
+            child_count: Field::NotRequested,
+            accessible_id: Field::NotRequested,
+            grid: GridRead::default(),
+        }
+    }
 }
 
 /// What a node is: numeric role, role name, state bit words and the
@@ -91,7 +115,7 @@ impl NodeTraits {
     }
 }
 
-/// Fields needed by one fresh observation; omitted fields remain unknown.
+/// The fields one fresh observation reads; a field it omits stays unrequested.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReadPurpose {
     Snapshot,
