@@ -34,6 +34,14 @@ $json = @'
 agent-desktop batch ($json -replace '"','\"') --stop-on-error
 ```
 
+PowerShell 5.1 pipes to native commands as ASCII, which turns non-ASCII text into `?`. Set `$OutputEncoding` to UTF-8 before piping to `-`, and save a redirected `batch.json` as UTF-8; a leading byte order mark on stdin is skipped.
+
+```powershell
+$OutputEncoding = [System.Text.UTF8Encoding]::new()
+$json | agent-desktop batch - --stop-on-error
+cmd /c "agent-desktop batch - < batch.json"
+```
+
 ### Entry format
 
 <table>
