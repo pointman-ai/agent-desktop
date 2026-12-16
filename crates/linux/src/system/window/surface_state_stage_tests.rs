@@ -1,47 +1,43 @@
 use super::place_tests::windows;
 use super::*;
+use crate::system::shell::extension::{PlaceQuery, StagePlace};
 use agent_desktop_core::Rect;
-
-fn shell_window(frame: Extents, buffer: Extents) -> ShellWindow {
-    ShellWindow {
-        pid: 321,
-        title: "Doc".to_owned(),
-        wayland: true,
-        minimized: false,
-        frame,
-        buffer,
-    }
-}
 
 fn staged(
     listed: &mut [ListedWindow],
     endpoint: Endpoint,
-    shell: Option<&[ShellWindow]>,
+    shell: &ShellPlaces<'_>,
 ) -> Vec<SurfaceState> {
     let native = X11Read::NotX11;
-    let read = || shell.map(<[ShellWindow]>::to_vec);
     let evidence = SurfaceEvidence {
         native: &native,
         desktops: None,
         stack: None,
         endpoint,
         generation: 3,
-        shell: Some(&read),
+        shell: Some(shell),
     };
     let states = surface_states(listed, &evidence);
     crate::system::window::window_listing::project(listed, &states, &native);
     states
 }
 
-fn sized(width: i32, height: i32) -> Vec<ListedWindow> {
-    let mut listed = windows(("gtk", "4.14.5"));
-    listed[0].frame.extents = Some(Extents {
-        x: 0,
-        y: 0,
-        width,
-        height,
-    });
+fn sized_with(toolkit: (&str, &str), frame: Extents) -> Vec<ListedWindow> {
+    let mut listed = windows(toolkit);
+    listed[0].frame.extents = Some(frame);
     listed
+}
+
+fn sized(width: i32, height: i32) -> Vec<ListedWindow> {
+    sized_with(
+        ("gtk", "4.14.5"),
+        Extents {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        },
+    )
 }
 
 const FRAME: Extents = Extents {
@@ -59,13 +55,25 @@ const BUFFER: Extents = Extents {
 
 #[test]
 fn a_native_wayland_frame_the_shell_places_lists_its_visible_frame() {
-    let shell = [shell_window(FRAME, BUFFER)];
     for (size, origin, shadow) in [
         ((700, 520), (458, 124), (0, 0, 0, 0)),
         ((822, 642), (397, 69), (61, 55, 61, 67)),
     ] {
+        let asked = std::cell::Cell::new(0);
+        let shell = |queries: &[PlaceQuery]| {
+            assert_eq!(queries.len(), 1);
+            assert_eq!(queries[0].pid, 321);
+            assert_eq!(queries[0].title, "Doc");
+            assert_eq!((queries[0].width, queries[0].height), size);
+            asked.set(asked.get() + 1);
+            Some(vec![Some(StagePlace {
+                frame: FRAME,
+                space: BUFFER,
+            })])
+        };
         let mut listed = sized(size.0, size.1);
-        let states = staged(&mut listed, Endpoint::WaylandOnly, Some(&shell));
+        let states = staged(&mut listed, Endpoint::WaylandOnly, &shell);
+        assert_eq!(asked.get(), 1);
         assert!(states[0].on_stage());
         assert_eq!(
             listed[0].info.bounds,
@@ -100,36 +108,59 @@ fn a_frame_on_another_monitor_does_not_add_its_origin_twice() {
         width: 800,
         height: 600,
     };
-    let shell = [shell_window(frame, frame)];
-    let mut listed = sized(800, 600);
-    listed[0].frame.extents = Some(Extents { y: 0, ..frame });
-    let states = staged(&mut listed, Endpoint::WaylandOnly, Some(&shell));
+    let shell = |_: &[PlaceQuery]| {
+        Some(vec![Some(StagePlace {
+            frame,
+            space: frame,
+        })])
+    };
+    let screen_node = Extents {
+        x: 1950,
+        y: 40,
+        width: 100,
+        height: 30,
+    };
+    let expected = Extents {
+        x: 1950,
+        y: 72,
+        width: 100,
+        height: 30,
+    };
+    let mut global = sized_with(("gtk", "3.24.41"), Extents { y: 0, ..frame });
+    let states = staged(&mut global, Endpoint::WaylandOnly, &shell);
     let calibration = *states[0].transform().calibration().expect("calibrated");
+    assert_eq!(calibration.space(), Space::Screen);
+    assert_eq!(calibration.origin(), (0, 32));
+    assert_eq!(calibration.to_device(screen_node), Some(expected));
+
+    let mut window_relative = sized_with(("gtk", "4.14.5"), Extents { y: 0, ..frame });
+    let states = staged(&mut window_relative, Endpoint::WaylandOnly, &shell);
+    let calibration = *states[0].transform().calibration().expect("calibrated");
+    assert_eq!(calibration.space(), Space::Window);
+    assert_eq!(calibration.origin(), (1920, 32));
     assert_eq!(
         calibration.to_device(Extents {
-            x: 1950,
+            x: 30,
             y: 40,
             width: 100,
             height: 30
         }),
-        Some(Extents {
-            x: 1950,
-            y: 72,
-            width: 100,
-            height: 30
-        })
+        Some(expected)
     );
 }
 
 #[test]
 fn without_a_shell_match_a_native_wayland_frame_stays_unplaced_as_before() {
-    let other = [ShellWindow {
-        title: "Other".to_owned(),
-        ..shell_window(FRAME, BUFFER)
-    }];
-    for shell in [None, Some(&other[..])] {
+    for no_match_places in [false, true] {
+        let shell = |_: &[PlaceQuery]| {
+            if no_match_places {
+                Some(vec![None])
+            } else {
+                None
+            }
+        };
         let mut listed = sized(700, 520);
-        let states = staged(&mut listed, Endpoint::WaylandOnly, shell);
+        let states = staged(&mut listed, Endpoint::WaylandOnly, &shell);
         assert!(!states[0].on_stage());
         assert_eq!(listed[0].info.bounds, None);
         assert_eq!(
@@ -142,12 +173,23 @@ fn without_a_shell_match_a_native_wayland_frame_stays_unplaced_as_before() {
 
 #[test]
 fn the_shell_never_places_a_frame_the_x11_reads_own() {
-    let shell = [shell_window(FRAME, BUFFER)];
+    let frame = Extents {
+        x: 1920,
+        y: 32,
+        width: 800,
+        height: 600,
+    };
+    let shell = |_: &[PlaceQuery]| {
+        Some(vec![Some(StagePlace {
+            frame,
+            space: frame,
+        })])
+    };
     for endpoint in [Endpoint::X11Native, Endpoint::Unknown] {
         let mut with_shell = sized(700, 520);
         let mut without = sized(700, 520);
-        let placed = staged(&mut with_shell, endpoint, Some(&shell));
-        let base = staged(&mut without, endpoint, None);
+        let placed = staged(&mut with_shell, endpoint, &shell);
+        let base = staged(&mut without, endpoint, &|_: &[PlaceQuery]| None);
         assert_eq!(placed, base);
         assert!(!placed[0].on_stage());
         assert_eq!(with_shell[0].info.bounds, without[0].info.bounds);
@@ -157,9 +199,15 @@ fn the_shell_never_places_a_frame_the_x11_reads_own() {
 #[test]
 fn the_shell_is_read_only_for_a_pass_with_a_native_wayland_frame() {
     let reads = std::cell::Cell::new(0);
-    let read = || {
+    let shell = |queries: &[PlaceQuery]| {
         reads.set(reads.get() + 1);
-        Some(vec![shell_window(FRAME, BUFFER)])
+        Some(vec![
+            Some(StagePlace {
+                frame: FRAME,
+                space: BUFFER,
+            });
+            queries.len()
+        ])
     };
     let native = X11Read::NotX11;
     for (endpoint, want) in [
@@ -175,7 +223,7 @@ fn the_shell_is_read_only_for_a_pass_with_a_native_wayland_frame() {
             stack: None,
             endpoint,
             generation: 3,
-            shell: Some(&read),
+            shell: Some(&shell),
         };
         surface_states(&listed, &evidence);
         assert_eq!(reads.get(), want, "{endpoint:?}");

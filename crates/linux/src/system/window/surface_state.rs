@@ -3,10 +3,10 @@ use std::sync::Arc;
 use agent_desktop_core::ProcessIdentity;
 
 use super::native_correlation::{NativeCorrelation, classify};
-use super::surface_mapping::{active_of, agreed, clients_of, mapping_of, stacking_of};
-use super::surface_stage::stage_placement;
+use super::surface_mapping::{active_of, agreed_shadow, clients_of, mapping_of, stacking_of};
+use super::surface_stage::{ShellPlaces, stage_placement, stage_places};
 use crate::system::registry::listed_window::ListedWindow;
-use crate::system::shell::extension::ShellWindow;
+use crate::system::shell::extension::StagePlace;
 use crate::system::x11::protocol::Desktops;
 use crate::system::x11::{ClientList, X11Client, X11Read};
 use crate::tree::placement::transform::{
@@ -194,9 +194,9 @@ pub(crate) struct SurfaceEvidence<'a> {
     pub(crate) stack: Option<&'a [u32]>,
     pub(crate) endpoint: Endpoint,
     pub(crate) generation: u64,
-    /// GNOME Shell's window list. It is read once, and only for a pass that
-    /// holds a native Wayland frame.
-    pub(crate) shell: Option<&'a dyn Fn() -> Option<Vec<ShellWindow>>>,
+    /// GNOME Shell's placement reader. It is asked once, and only for a pass
+    /// that holds a native Wayland frame.
+    pub(crate) shell: Option<&'a ShellPlaces<'a>>,
 }
 
 fn transport_of(
@@ -224,16 +224,6 @@ fn transport_of(
     }
 }
 
-fn agreed_shadow(clients: &[X11Client], ids: &[u32]) -> Option<Shadow> {
-    agreed(ids, |id| {
-        clients
-            .iter()
-            .find(|client| client.id == id)
-            .map(|client| client.shadow)
-    })
-    .flatten()
-}
-
 /// The rectangle `list-windows` reports and the transform that maps the
 /// toolkit's coordinates to X pixels. The rectangle is the one client's drawn
 /// area in X pixels, less its client-side shadow and never its window
@@ -247,10 +237,10 @@ fn placement_of(
     correlation: &X11Read<NativeCorrelation>,
     clients: &[X11Client],
     evidence: (u64, SurfaceTransport),
-    shell: Option<&[ShellWindow]>,
+    place: Option<StagePlace>,
 ) -> Placement {
     if evidence.1 == SurfaceTransport::WaylandNative
-        && let Some(placed) = shell.and_then(|shell| stage_placement(window, shell, evidence.0))
+        && let Some(placed) = place.and_then(|place| stage_placement(window, place, evidence.0))
     {
         return placed;
     }
@@ -335,15 +325,13 @@ pub(crate) fn surface_states(
             transport_of(evidence.endpoint, window, &verdict, evidence.native)
         })
         .collect();
-    let shell = transports
-        .contains(&SurfaceTransport::WaylandNative)
-        .then(|| evidence.shell.and_then(|read| read()))
-        .flatten();
+    let places = stage_places(windows, &transports, evidence.shell);
     windows
         .iter()
         .zip(verdicts)
         .zip(transports)
-        .map(|((window, correlation), transport)| {
+        .enumerate()
+        .map(|(index, ((window, correlation), transport))| {
             let verdict = verdict_of(&correlation);
             SurfaceState {
                 owner: window
@@ -361,7 +349,7 @@ pub(crate) fn surface_states(
                     &correlation,
                     clients,
                     (evidence.generation, transport),
-                    shell.as_deref(),
+                    places[index],
                 ),
                 stacking: evidence
                     .stack

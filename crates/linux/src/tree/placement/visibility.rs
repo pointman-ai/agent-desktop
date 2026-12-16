@@ -1,4 +1,3 @@
-use super::calibrate::pointer_bounds;
 use super::extents::{admits, aimable, is_sentinel, off_every_display};
 use super::offscreen::{OffscreenInput, offscreen};
 use super::placed_states::PlacedStates;
@@ -153,7 +152,6 @@ pub(crate) fn pointer_extents(read: &ObservedRead, placement: &Placement) -> Opt
             .calibration()?
             .to_device(placement.node?);
     }
-    let window = measured_scale(placement)?.scale_rect(placement.node?)?;
     let origin = placement.popup_origin.or_else(|| {
         placement.x11.and_then(|x11| {
             Some((
@@ -161,8 +159,8 @@ pub(crate) fn pointer_extents(read: &ObservedRead, placement: &Placement) -> Opt
                 x11.client_origin.1.checked_add(x11.shadow.1)?,
             ))
         })
-    });
-    pointer_bounds(&placement.toolkit, *screen, window, origin)
+    })?;
+    measured_scale(placement)?.device_rect(placement.node?, origin)
 }
 
 /// Whether a node that both `VISIBLE` and `SHOWING` sit on a frame that is not

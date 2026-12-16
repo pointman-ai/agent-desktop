@@ -127,7 +127,7 @@ To drive the web contents with agent-browser instead, launch the app with `--cdp
 
 ## Window positions on GNOME Wayland
 
-A Wayland client cannot read where any window sits, so on a Wayland desktop a native window has no `bounds` in `list-windows`, and its nodes have none in `snapshot --include-bounds` and `get`. On GNOME, the agent-desktop GNOME Shell extension runs inside the shell and reports each window's frame. With it, a native Wayland window gets the shell's frame of it, the visible window without its client-side shadow, and its nodes get bounds on the same stage. Xwayland windows keep their X client rectangle with or without it.
+A Wayland client cannot read where any window sits, so on a Wayland desktop a native window has no `bounds` in `list-windows`, and its nodes have none in `snapshot --include-bounds` and `get`. On GNOME, the agent-desktop GNOME Shell extension runs inside the shell and answers bounded placement queries for native Wayland windows with only their frame and window-coordinate rectangles. With it, a native Wayland window gets the shell's frame of it, the visible window without its client-side shadow, and its nodes get bounds on the same stage. Xwayland windows keep their X client rectangle with or without it.
 
 The extension's source is the folder `crates/linux/assets/gnome-shell-extension/agent-desktop@agent-browser` in the agent-desktop repository: one `extension.js` and one `metadata.json`, for GNOME Shell 46 to 50. Install it for your user, then log out and back in, because a Wayland session loads new extensions only at login:
 
@@ -144,7 +144,7 @@ gnome-extensions enable agent-desktop@agent-browser
 agent-desktop status
 ```
 
-`data.session.shell_extension` is `connected` when the extension answers. agent-desktop believes it only when the process that serves the Wayland display owns its bus name and it speaks the same protocol version. Another owner of the name or another version shows `degraded`, and agent-desktop then reads windows as if the extension were absent. An answer that fails or is late shows `unavailable` for that call, and agent-desktop asks again on the next use. The extension only reads window rectangles; it changes nothing in the shell.
+`data.session.shell_extension` is `connected` when the extension answers. agent-desktop believes it only when the process that serves the Wayland display owns its bus name and it speaks the same protocol version. Another owner of the name or another version shows `degraded`, and agent-desktop then reads windows as if the extension were absent. An answer that fails or is late shows `unavailable` for that call, and agent-desktop asks again on the next use. While enabled, the extension writes a random session token to `$XDG_RUNTIME_DIR/agent-desktop-shell/token` with mode `0600`, removes it on disable, and answers only callers from the same user that present the token, returning frame rectangles and nothing else. It changes nothing in the shell.
 
 ## Troubleshooting
 

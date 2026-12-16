@@ -1,4 +1,9 @@
+use std::cell::Cell;
+
+use zbus::zvariant::OwnedValue;
+
 use super::*;
+use crate::system::context::service_owner::PeerLocality;
 
 const STATES: [ExtensionState; 3] = [
     ExtensionState::Unavailable,
@@ -6,86 +11,20 @@ const STATES: [ExtensionState; 3] = [
     ExtensionState::Degraded,
 ];
 
-#[test]
-fn every_kept_state_and_every_use_settles_as_the_table_says() {
-    use ExtensionState::{Connected as C, Degraded as D, Unavailable as U};
-    let uses = [
-        Seen::Probed(U),
-        Seen::Probed(C),
-        Seen::Probed(D),
-        Seen::Gone,
-        Seen::Transient,
-    ];
-    let table = [
-        (None, [None, Some(C), Some(D), None, None]),
-        (Some(C), [None, Some(C), Some(D), None, Some(C)]),
-        (Some(D), [None, Some(C), Some(D), None, Some(D)]),
-        (Some(U), [None, Some(C), Some(D), None, Some(U)]),
-    ];
-    for (kept, row) in table {
-        for (seen, want) in uses.into_iter().zip(row) {
-            assert_eq!(settle(kept, seen), want, "{kept:?} {seen:?}");
-        }
-    }
+fn method_error(name: &str) -> zbus::Error {
+    let call = zbus::message::Message::method_call("/probe", "Probe")
+        .and_then(|builder| builder.build(&()))
+        .expect("a method call message must build");
+    let reply = zbus::message::Message::error(&call.header(), name)
+        .and_then(|builder| builder.build(&()))
+        .expect("an error reply must build");
+    zbus::Error::MethodError(name.try_into().expect("a valid error name"), None, reply)
 }
 
 #[test]
-fn transient_probe_preserves_connected_owner() {
-    let memo = ExtensionMemo::new();
-    memo.keep(Seen::Probed(ExtensionState::Connected), ":1.5".into());
-    memo.keep(Seen::Transient, String::new());
-    assert_eq!(
-        memo.0.lock().unwrap().clone(),
-        Some((ExtensionState::Connected, ":1.5".into()))
-    );
-}
-
-#[test]
-fn only_the_desktop_owner_at_this_version_connects() {
-    use ExtensionState::{Connected, Degraded, Unavailable};
-    let v = PROTOCOL_VERSION;
-    let table = [
-        (None, true, Some(v), Unavailable),
-        (Some(41), true, Some(v), Connected),
-        (Some(41), false, Some(v), Degraded),
-        (Some(41), true, Some(v + 1), Degraded),
-        (Some(41), true, Some(0), Degraded),
-        (Some(41), true, None, Degraded),
-        (Some(41), false, None, Degraded),
-    ];
-    for (owner, serves, version, want) in table {
-        assert_eq!(
-            judge(owner, serves, version),
-            want,
-            "{owner:?} {serves} {version:?}"
-        );
-    }
-}
-
-#[test]
-fn a_missing_owner_or_method_means_the_extension_left() {
-    let gone = |name: &str| {
-        let call = zbus::message::Message::method_call("/probe", "Probe")
-            .and_then(|builder| builder.build(&()))
-            .expect("a method call message must build");
-        let reply = zbus::message::Message::error(&call.header(), name)
-            .and_then(|builder| builder.build(&()))
-            .expect("an error reply must build");
-        zbus::Error::MethodError(name.try_into().expect("a valid error name"), None, reply)
-    };
-    for name in GONE {
-        assert_eq!(seen_after(&gone(name)), Seen::Gone, "{name}");
-    }
-    assert_eq!(
-        seen_after(&gone("org.freedesktop.DBus.Error.AccessDenied")),
-        Seen::Transient
-    );
-    assert_eq!(
-        seen_after(&zbus::Error::InputOutput(std::sync::Arc::new(
-            std::io::Error::from(std::io::ErrorKind::TimedOut)
-        ))),
-        Seen::Transient
-    );
+fn every_state_names_itself_for_status() {
+    let names: Vec<&str> = STATES.iter().map(|state| state.as_str()).collect();
+    assert_eq!(names, ["unavailable", "connected", "degraded"]);
 }
 
 #[test]
@@ -93,27 +32,75 @@ fn off_wayland_the_extension_is_unavailable_and_never_asked() {
     use crate::system::display::session_capabilities::DesktopTransport;
     let caps = SessionCapabilities::for_test(DesktopTransport::X11Native(":9".into()), None);
     let deadline = Deadline::after(1_000).expect("a deadline");
-    let memo = ExtensionMemo::new();
-    assert_eq!(memo.state(&caps, deadline), ExtensionState::Unavailable);
-    assert_eq!(memo.windows(&caps, deadline), None);
+    assert_eq!(state(&caps, deadline), ExtensionState::Unavailable);
 }
 
 #[test]
-fn a_gone_owner_clears_the_memo_but_a_transient_failure_preserves_it() {
-    let memo = ExtensionMemo::new();
-    memo.keep(Seen::Probed(ExtensionState::Connected), ":1.42".into());
-    memo.keep(Seen::Transient, String::new());
-    assert_eq!(reported_state(Seen::Transient), ExtensionState::Unavailable);
+fn only_a_local_attested_display_owner_is_the_extension_owner() {
+    use Owner::{Desktop, Other, Unproven};
+    let local = PeerLocality::Local(41);
+    let table = [
+        (local, Some(true), Desktop),
+        (local, Some(false), Other),
+        (local, None, Unproven),
+        (PeerLocality::Namespaced, Some(true), Other),
+        (PeerLocality::Unavailable, Some(true), Unproven),
+    ];
+    for (locality, inspected, want) in table {
+        assert_eq!(
+            owner_of(locality, || inspected),
+            want,
+            "{locality:?} {inspected:?}"
+        );
+    }
+    let asked = Cell::new(false);
     assert_eq!(
-        *memo.0.lock().expect("memo lock"),
-        Some((ExtensionState::Connected, ":1.42".into()))
+        owner_of(PeerLocality::Namespaced, || {
+            asked.set(true);
+            Some(true)
+        }),
+        Other
     );
-    memo.keep(Seen::Gone, String::new());
-    assert_eq!(*memo.0.lock().expect("memo lock"), None);
+    assert!(!asked.get());
 }
 
 #[test]
-fn every_state_names_itself_for_status() {
-    let names: Vec<&str> = STATES.iter().map(|state| state.as_str()).collect();
-    assert_eq!(names, ["unavailable", "connected", "degraded"]);
+fn only_a_definitive_protocol_mismatch_degrades_the_version_read() {
+    use ExtensionState::{Connected, Degraded, Unavailable};
+    assert_eq!(
+        version_state(Ok(OwnedValue::from(PROTOCOL_VERSION))),
+        Connected
+    );
+    assert_eq!(
+        version_state(Ok(OwnedValue::from(PROTOCOL_VERSION - 1))),
+        Degraded
+    );
+    assert_eq!(
+        version_state(Ok(OwnedValue::from(PROTOCOL_VERSION + 1))),
+        Degraded
+    );
+    assert_eq!(version_state(Ok(OwnedValue::from(true))), Degraded);
+    for name in [
+        "org.freedesktop.DBus.Error.UnknownProperty",
+        "org.freedesktop.DBus.Error.InvalidArgs",
+    ] {
+        assert_eq!(version_state(Err(method_error(name))), Degraded, "{name}");
+    }
+    for name in [
+        "org.freedesktop.DBus.Error.NoReply",
+        "org.freedesktop.DBus.Error.AccessDenied",
+        "org.freedesktop.DBus.Error.UnknownMethod",
+    ] {
+        assert_eq!(
+            version_state(Err(method_error(name))),
+            Unavailable,
+            "{name}"
+        );
+    }
+    assert_eq!(
+        version_state(Err(zbus::Error::InputOutput(std::sync::Arc::new(
+            std::io::Error::from(std::io::ErrorKind::TimedOut)
+        )))),
+        Unavailable
+    );
 }

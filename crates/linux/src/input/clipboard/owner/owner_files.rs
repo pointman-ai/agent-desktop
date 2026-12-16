@@ -48,6 +48,12 @@ fn read_file_at(directory: &OwnedFd, name: &std::ffi::OsStr) -> io::Result<Vec<u
             "the clipboard owner record is not a regular file owned by this user",
         ));
     }
+    if metadata.st_mode & 0o077 != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the private record is readable by other users",
+        ));
+    }
     if metadata.st_size < 0 || metadata.st_size as usize > MAX_RECORD_BYTES {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,

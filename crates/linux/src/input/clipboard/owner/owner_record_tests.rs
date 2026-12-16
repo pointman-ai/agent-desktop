@@ -201,20 +201,40 @@ fn records_in_rejects_a_fifo_without_waiting_for_a_writer() {
 #[cfg(unix)]
 #[test]
 fn records_in_rejects_an_oversized_record() {
+    use std::os::unix::fs::PermissionsExt;
+
     let guard_dir = ScratchDir::new("owner-record-oversized");
     let dir = guard_dir.path().to_path_buf();
     owner_files::ensure_private_dir(&dir).expect("private dir");
     let name = file_name(":7", &test_nonce()).expect("name");
-    std::fs::write(
-        dir.join(name),
-        vec![b'x'; owner_files::MAX_RECORD_BYTES + 1],
-    )
-    .expect("large record");
+    let path = dir.join(name);
+    std::fs::write(&path, vec![b'x'; owner_files::MAX_RECORD_BYTES + 1]).expect("large record");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("private mode");
     assert_eq!(
         records_in(&dir, ":7", Deadline::standard().unwrap())
             .expect_err("oversized records are refused")
             .kind(),
         std::io::ErrorKind::InvalidData
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn records_in_rejects_a_record_readable_by_other_users() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let guard_dir = ScratchDir::new("owner-record-loose");
+    let dir = guard_dir.path().to_path_buf();
+    owner_files::ensure_private_dir(&dir).expect("private dir");
+    let name = file_name(":7", &test_nonce()).expect("name");
+    let path = dir.join(name);
+    std::fs::write(&path, record(&test_nonce()).to_bytes()).expect("record");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("loose mode");
+    assert_eq!(
+        records_in(&dir, ":7", Deadline::standard().unwrap())
+            .expect_err("a record readable by other users is refused")
+            .kind(),
+        std::io::ErrorKind::PermissionDenied
     );
 }
 

@@ -253,6 +253,7 @@ fn a_stage_origin_that_overflows_is_not_calibrated() {
                 frame,
                 space: frame
             },
+            Space::Screen,
             (-1, 0)
         ),
         None
@@ -269,17 +270,17 @@ fn a_native_wayland_window_that_moved_is_another_epoch() {
         frame: rect(459, 124, 700, 520),
         space: rect(398, 69, 822, 642),
     };
-    let aimed = Transform::on_stage(1, place, (0, 0)).expect("stage transform");
+    let aimed = Transform::on_stage(1, place, Space::Window, (0, 0)).expect("stage transform");
     let epoch = aimed.calibration().expect("calibrated").epoch();
     assert_eq!(aimed.scale_in(Some(&epoch)), Some(Quarter::UNIT));
     assert_eq!(
-        Transform::on_stage(1, moved, (0, 0))
+        Transform::on_stage(1, moved, Space::Window, (0, 0))
             .expect("stage transform")
             .scale_in(Some(&epoch)),
         None
     );
     assert_eq!(
-        Transform::on_stage(2, place, (0, 0))
+        Transform::on_stage(2, place, Space::Window, (0, 0))
             .expect("stage transform")
             .scale_in(Some(&epoch)),
         None
