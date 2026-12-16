@@ -177,9 +177,9 @@ PASSTHROUGH_CALL = re.compile(
     r"(?P<callee>[A-Za-z_][\w:.<>]*)\((?P<args>[A-Za-z_]\w*(?:,[A-Za-z_]\w*)*)\)(?:\?|\.await|\.into\(\))*")
 PASSTHROUGH_NOT_CALLEE = re.compile(r"[A-Z]\w*|Self|Box::new|Arc::new|Rc::new|Some|Err")
 HOST_MARKER = "AGENT_DESKTOP_INTERNAL_COMMAND_HOST"
-HOST_MARKER_ALLOWLIST = {"crates/macos/src/system/process/legacy_host.rs"}
-LINUX_RUNTIME_FILE_BUDGET = 438
-LINUX_RUNTIME_LINE_BUDGET = 73911
+HOST_MARKER_ALLOWLIST = set()
+LINUX_RUNTIME_FILE_BUDGET = 441
+LINUX_RUNTIME_LINE_BUDGET = 75372
 
 KILL_ALLOWED = {
     "crates/linux/src/system/process/signal.rs",
@@ -200,6 +200,10 @@ CONSENT_ENTRY_POINTS = (
     ("crates/linux/src/system/focus/escape_popup.rs", ()),
     ("crates/linux/src/system/shell/open.rs", ()),
 )
+PHYSICAL_GATE_CALLS = ("send_plans", "send_keysyms", "send_combo", "send_pointer", "send_chunks",
+                       "send_chunks_via", "open_keysym_stream")
+NO_OP_GATE_ARGUMENT = re.compile(
+    r"^\s*(?:&\s*mut\s*)?\|[^|]*\|\s*\{?\s*Ok\s*\(\s*\(\s*\)\s*\)\s*\}?\s*$")
 OWNER_DATA_CONTROL = "crates/linux/src/input/clipboard/owner/owner_data_control.rs"
 OWNER_SPAWN = re.compile(r"(?:std\s*::\s*)?thread\s*::\s*spawn\s*\(")
 PREDICTABLE_TEMP = re.compile(r"std::env\s*::\s*temp_dir\s*\(\s*\)[\s\S]{0,200}?std::process\s*::\s*id\s*\(\s*\)")
@@ -377,6 +381,22 @@ def balanced(code, i):
             stack.pop()
         j += 1
     return j
+
+
+def call_arguments(code, i):
+    """The top-level arguments of the call whose parentheses open at code[i]."""
+    body = code[i + 1:balanced(code, i) - 1]
+    args, depth, start = [], 0, 0
+    for j, ch in enumerate(body):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            args.append(body[start:j])
+            start = j + 1
+    args.append(body[start:])
+    return args
 
 
 INCLUDE_RE = re.compile(r"\b(include(?:_str|_bytes)?)\s*!\s*([\(\[\{])")
@@ -654,7 +674,10 @@ def check(repo):
                 continue
             target = os.path.realpath(os.path.join(here, lit))
             inside = target.startswith(here + os.sep)
-            in_tests = "tests" in os.path.relpath(target, os.path.realpath(repo)).split(os.sep)[:-1]
+            try:
+                in_tests = "tests" in os.path.relpath(target, os.path.realpath(repo)).split(os.sep)[:-1]
+            except ValueError:
+                in_tests = False
             if not (inside or in_tests):
                 err("G11", f"{rel}: #[path = \"{lit}\"] leaves its folder; keep the file beside its declarer or under a tests/ folder")
 
@@ -888,7 +911,7 @@ def resolve_trait(impl_rel, prefix, name, code, defs):
 
 
 def linux_invariant_checks(repo, sources, reached, declared, err):
-    """G20-G24: the Linux state machines and security invariants, read off the real sources."""
+    """G20-G25: the Linux state machines and security invariants, read off the real sources."""
     def rel_of(f):
         return os.path.relpath(f, repo).replace(os.sep, "/")
 
@@ -932,10 +955,10 @@ def linux_invariant_checks(repo, sources, reached, declared, err):
                     err("G21", f"{rel} calls {m.group(0).strip()} outside {CONTROL_CALLERS}; "
                                "the surface-read transaction owns the window write")
 
-    consent = os.path.join(repo, "crates/linux/src/system/process/consent_surface.rs")
+    consent = os.path.normpath(os.path.join(repo, "crates/linux/src/system/process/consent_surface.rs"))
     if consent in sources:
         for rel, named in CONSENT_ENTRY_POINTS:
-            full = os.path.join(repo, rel)
+            full = os.path.normpath(os.path.join(repo, rel))
             if full not in sources:
                 continue
             code = sources[full].code
@@ -946,7 +969,7 @@ def linux_invariant_checks(repo, sources, reached, declared, err):
                 if body is None or "consent_surface" not in body:
                     err("G22", f"{rel}::{name} does not reach consent_surface before delivery")
 
-    owner = os.path.join(repo, OWNER_DATA_CONTROL)
+    owner = os.path.normpath(os.path.join(repo, OWNER_DATA_CONTROL))
     if owner in sources:
         for m in OWNER_SPAWN.finditer(sources[owner].code):
             err("G22", f"{OWNER_DATA_CONTROL} spawns a thread for the owner write; the bound must be polled in-line, "
@@ -962,7 +985,20 @@ def linux_invariant_checks(repo, sources, reached, declared, err):
             err("G23", f"{rel} builds a shared temp path from the process id; another user can precreate it. "
                        "Use the private ScratchDir helper")
 
-    resolve = os.path.join(repo, RESOLVE_SAVED_REF)
+    for f in sorted(reached):
+        rel = rel_of(f)
+        code = sources[f].code
+        for name in PHYSICAL_GATE_CALLS:
+            if any(
+                NO_OP_GATE_ARGUMENT.match(arg)
+                for m in re.finditer(rf"(?<![A-Za-z0-9_]){name}\s*\(", code)
+                for arg in call_arguments(code, m.end() - 1)
+            ):
+                err("G25", f"{rel} hands {name} a literal no-op gate; the consent check must answer "
+                           "again before every pressing batch")
+                break
+
+    resolve = os.path.normpath(os.path.join(repo, RESOLVE_SAVED_REF))
     if resolve in sources:
         code = sources[resolve].code
         if "FullPredicate" not in code:
@@ -1220,6 +1256,10 @@ PLANTS.update({
              "        Err(error) if is_dead_element_token(&error) => { resolve_by_proof(adapter, &tokenless, deadline, lease) }\n"
              "        Err(error) => Err(error),\n"
              "    }\n}\n")],
+    "G25": [("crates/linux/src/input/mod.rs",
+             "mod adapter;\nfn f(world: &W) { world.send_keysyms(&chunks, &mut || Ok(()), deadline); }\n"),
+            ("crates/linux/src/input/mod.rs",
+             "mod adapter;\nfn f(world: &W) { world.send_plans(plans, &mut |_| Ok(()), deadline); }\n")],
 })
 
 SUPPORT.update({
@@ -1263,7 +1303,7 @@ def self_test():
                 return
             os.makedirs(os.path.dirname(full), exist_ok=True)
             with open(full, "w", encoding="utf-8") as fh:
-                fh.write(text.replace("@ABS@", tmp))
+                fh.write(text.replace("@ABS@", tmp.replace(os.sep, "/")))
 
         def prune_empty_parents(path):
             parent = os.path.dirname(os.path.join(tmp, path))
@@ -1313,7 +1353,7 @@ def self_test():
         SESSION_ENV_ALLOWLIST, SESSION_BRANCH_ALLOWLIST, CONNECT_HOMES = set(), set(), {}
         SINGLE_IMPL_TRAIT_ALLOWLIST, PASSTHROUGH_ALLOWLIST = set(), set()
         build({})
-        LINUX_RUNTIME_FILE_BUDGET = LINUX_RUNTIME_LINE_BUDGET = 73652
+        LINUX_RUNTIME_FILE_BUDGET = LINUX_RUNTIME_LINE_BUDGET = 74836
         measured = [re.search(r"is (\d+) files / (\d+) lines", e) for e in check(tmp) if e.startswith("G19:")]
         if not measured or not measured[0]:
             raise SystemExit("self-test: the clean fixture did not report its linux runtime footprint")
@@ -1489,6 +1529,19 @@ def self_test():
                "    }\n}\n"})
         if fires("G24"):
             raise SystemExit("self-test: G24 fired for a dead-token arm that checks FullPredicate")
+        build({"crates/linux/src/input/mod.rs":
+               "mod adapter;\nfn f(world: &W) { world.send_keysyms(&chunks, &mut gate, deadline); }\n"})
+        if fires("G25"):
+            raise SystemExit("self-test: G25 fired for a gate that answers on its own")
+        build({"crates/linux/src/input/mod.rs":
+               "mod adapter;\nfn f() { let mut gate = || Ok(()); deliver(&chunks, &mut gate); }\n"})
+        if fires("G25"):
+            raise SystemExit("self-test: G25 fired outside the physical delivery calls")
+        build({"crates/linux/src/input/mod.rs":
+               "mod adapter;\nfn f(world: &W) { world.send_pointer(kind, target, plan, gate, "
+               "deadline_from(|| Ok(()))); }\n"})
+        if fires("G25"):
+            raise SystemExit("self-test: G25 fired for an unrelated nested closure")
 
     finally:
         cargo_packages = saved_cargo_packages

@@ -1,7 +1,7 @@
 use super::*;
 use agent_desktop_core::{
-    AppError, CommandContext, ErrorCode, ObservationOps, ProcessIdentity, SnapshotSurface,
-    SystemOps,
+    AppError, CommandContext, ErrorCode, KeyCombo, ObservationOps, ProcessIdentity,
+    SnapshotSurface, SystemOps,
 };
 
 fn run_without_session_bus(test: &str) -> bool {
@@ -37,6 +37,7 @@ fn snapshot_args(surface: SnapshotSurface) -> agent_desktop_core::commands::snap
         root_ref: None,
         timeout_ms: None,
         force_electron_a11y: false,
+        since: None,
     }
 }
 
@@ -106,7 +107,6 @@ fn every_live_read_is_the_adapters_own_and_not_the_unsupported_default() {
     let errors = [
         adapter.get_live_value(&foreign, deadline).err(),
         adapter.get_live_state(&foreign, deadline).err(),
-        adapter.get_live_actions(&foreign, deadline).err(),
         adapter.get_live_element(&foreign, deadline).err(),
         adapter.get_element_bounds(&foreign, deadline).err(),
     ];

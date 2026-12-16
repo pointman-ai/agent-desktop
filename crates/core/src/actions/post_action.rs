@@ -74,7 +74,7 @@ pub(crate) fn execute_verified_deferred(
         crate::system::front_guard::FrontWatch {
             target,
             settle: ACTION_SETTLE,
-            after_release: true,
+            helper_wait: crate::system::front_guard::HelperWait::AfterAction,
         },
         |mark| run_verified_action(adapter, handle, request, lease, mark),
     )?;
@@ -386,13 +386,15 @@ fn verification_error(
 
 #[path = "post_action_replaced.rs"]
 mod replaced;
+#[cfg(test)]
+#[path = "post_action_tests.rs"]
+mod tests;
+#[cfg(test)]
+#[path = "post_action_toggle_tests.rs"]
+mod toggle_tests;
 #[path = "post_action_typing.rs"]
 mod typing;
 
 #[cfg(test)]
-#[path = "post_action_tests.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "post_action_toggle_tests.rs"]
-mod toggle_tests;
+#[path = "post_action_property_tests.rs"]
+mod post_action_property_tests;

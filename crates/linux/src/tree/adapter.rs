@@ -9,9 +9,7 @@ use crate::LinuxAdapter;
 
 use crate::system::display::session_capabilities::SessionCapabilities;
 use crate::system::target::Target;
-use crate::tree::{
-    get_element_bounds, get_live_actions, get_live_element, get_live_state, hit_test,
-};
+use crate::tree::{get_element_bounds, get_live_element, get_live_state, hit_test};
 
 fn caps() -> std::sync::Arc<SessionCapabilities> {
     SessionCapabilities::current()
@@ -63,6 +61,10 @@ impl ObservationOps for LinuxAdapter {
         crate::tree::menu::menu_resolve::validate_observed_context(entry, observed_token)
     }
 
+    fn may_retain_element_tokens(&self) -> bool {
+        true
+    }
+
     fn resolve_locator_anchor(
         &self,
         entry: &RefEntry,
@@ -70,6 +72,20 @@ impl ObservationOps for LinuxAdapter {
         deadline: Deadline,
     ) -> Result<NativeHandle, AdapterError> {
         crate::tree::resolve_locator_anchor(self.bus(), entry, base, deadline)
+    }
+
+    fn surface_window(
+        &self,
+        app: &agent_desktop_core::AppInfo,
+        surface: SnapshotSurface,
+        deadline: Deadline,
+    ) -> Result<Option<WindowInfo>, AdapterError> {
+        Ok(crate::system::menu::menu_anchor::menu_window(
+            self.bus(),
+            app,
+            surface,
+            deadline,
+        ))
     }
 
     fn resolve_shell_surface(
@@ -105,18 +121,6 @@ impl ObservationOps for LinuxAdapter {
             Target::Tray(target) => crate::system::tray::live_element(target, deadline)
                 .map(|element| Some(element.state)),
             _ => get_live_state(self.bus(), &caps(), handle, deadline),
-        }
-    }
-
-    fn get_live_actions(
-        &self,
-        handle: &NativeHandle,
-        deadline: Deadline,
-    ) -> Result<Option<Vec<String>>, AdapterError> {
-        match Target::of(handle) {
-            Target::Tray(target) => crate::system::tray::live_element(target, deadline)
-                .map(|element| Some(element.available_actions)),
-            _ => get_live_actions(self.bus(), &caps(), handle, deadline),
         }
     }
 

@@ -23,8 +23,8 @@ session or integrity boundary. Services, secure or locked desktops, and another 
 `agent-desktop permissions` to recheck after the user fixes access.
 
 Quote refs in PowerShell: `'@s8f3k2p9:e1'`; a bare `@token` invokes splatting. Use `$env:NAME = 'value'` for environment variables.
-Windows PowerShell 5.1 drops the double quotes in a JSON argument: pass `($json -replace '"','\"')` to `batch`, which has no stdin or file route.
-PowerShell appends a line ending to piped text, so `--stdin` keeps it; use `cmd /c "agent-desktop set-value '<ref>' --stdin < file.txt"` for exact text.
+Windows PowerShell 5.1 drops the double quotes in a JSON argument: pipe the array into `agent-desktop batch -`, or redirect a file with `cmd /c "agent-desktop batch - < batch.json"`, and the JSON never reaches the shell's argument parser. `-` reads stdin as UTF-8 until end of input and skips a leading BOM. 5.1 pipes to native commands as ASCII, which turns non-ASCII text into `?`: set `$OutputEncoding = [System.Text.UTF8Encoding]::new()` before the pipe, and save a redirected `batch.json` as UTF-8. For the inline argument form, pass `($json -replace '"','\"')`.
+PowerShell appends a line ending to piped text, so `--stdin` keeps it; use `cmd /c "agent-desktop set-value '<ref>' --stdin < file.txt"` for exact text, with `file.txt` saved as UTF-8 without a BOM.
 
 ## Platform behavior
 
@@ -77,5 +77,5 @@ Read the disposition before applying a fix. Match both the code and message.
 | `TIMEOUT` from `close-app`, `details.cause: dialog_pending` | A dialog (a save prompt) in `details.sheets` holds the app; it has not exited. Answer it; `--force` discards unsaved work. |
 | `ACTION_FAILED`: post-action verification or requested value mismatch | Delivery occurred but readback differs, possibly because the app reformatted the value. Inspect live state and `details.post_state`; do not repeat the write. |
 | `PERM_DENIED`: `private file DACL grants an untrusted principal` | The state folder grants access beyond trusted principals. Keep only the user, SYSTEM, and Administrators on the folder, or point `AGENT_DESKTOP_HOME` at a new folder under the user profile and let the tool create it. |
-| `INTERNAL`: `lock directory is not trustworthy` with `details.kind` `lease_directory_untrusted` | The per-user lock folder under `C:\ProgramData\agent-desktop` was created by another account or elevation, or an access check on it was refused. `details.path` names the folder and `details.step` the failed call. Nothing was sent (`not_delivered`). Remove that folder as an administrator so the tool creates it again; do not edit its permissions. |
+| `INTERNAL`: `lock directory is not trustworthy` with `details.kind` `lease_directory_untrusted` | Either the per-user lock folder `.agent-desktop-lease-<SID>` under the user's Windows profile directory (resolved from the process token) or the user profile directory itself failed ownership or permission checks. `details.path` names the folder and `details.step` the failed call. Nothing was sent (`not_delivered`). If `details.path` is the `.agent-desktop-lease-<SID>` folder, remove it as an administrator so the tool recreates it; if `details.path` is the Windows user profile directory, fix its permissions and never delete the profile folder. |
 | `PERM_DENIED`: `private file parent is owned by a foreign principal` | The state folder's owner is not eligible for this process. Point `AGENT_DESKTOP_HOME` at a new folder under the user profile and let the tool create it; do not take over another principal's folder. |

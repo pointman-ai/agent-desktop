@@ -19,6 +19,9 @@ SKIP_PATH_PREFIXES = ("http://", "https://", "mailto:", "node_modules/", ".sourc
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 CODE_RE = re.compile(r"`([^`\n]+)`")
 HEADING_RE = re.compile(r"^#{1,6} .*\.$")
+MATCHER_ENTRY_RE = re.compile(r'"((?:[^"\\]|\\.)*)"')
+PROXY_EXCLUDED_PATHS = ("/api", "/api/health", "/desktop/api/elements", "/desktop/favicon.ico")
+PROXY_ROUTED_PATHS = ("/desktop", "/desktop/tools", "/en/desktop/tools")
 
 
 def read(path: Path) -> str:
@@ -182,6 +185,52 @@ def check_content_tree(root: Path, errors: list[str]) -> None:
                 errors.append(f"{meta.relative_to(root)}: page {page.name} is not listed")
 
 
+def matcher_patterns(text: str) -> list[str]:
+    """Returns the matcher entries a Next.js proxy file declares."""
+    patterns: list[str] = []
+    for match in re.finditer(r"matcher:\s*", text):
+        index = match.end()
+        if text[index:index + 1] != "[":
+            line_end = text.find("\n", index)
+            patterns += MATCHER_ENTRY_RE.findall(text[index:line_end if line_end >= 0 else len(text)])
+            continue
+        depth = 0
+        while index < len(text):
+            if text[index] == "[":
+                depth += 1
+            elif text[index] == "]":
+                depth -= 1
+                if depth == 0:
+                    break
+            index += 1
+        patterns += MATCHER_ENTRY_RE.findall(text[match.end():index])
+    return patterns
+
+
+def check_matcher(relative: str, text: str, errors: list[str]) -> None:
+    """Checks the proxy matcher routes documentation paths and excludes both API trees.
+
+    Matches real paths rather than searching for a pattern substring, so dropping an
+    alternative is caught even when a longer alternative still contains its text.
+    """
+    patterns = matcher_patterns(text)
+    if not patterns:
+        errors.append(f"{relative}: matcher is missing")
+        return
+    for pattern in patterns:
+        try:
+            compiled = re.compile(pattern)
+        except re.error as error:
+            errors.append(f"{relative}: matcher is not a valid pattern ({error})")
+            continue
+        for path in PROXY_EXCLUDED_PATHS:
+            if compiled.match(path):
+                errors.append(f"{relative}: matcher must exclude {path}")
+        for path in PROXY_ROUTED_PATHS:
+            if not compiled.match(path):
+                errors.append(f"{relative}: matcher must route {path} to the proxy")
+
+
 def check_docs_site(root: Path, errors: list[str]) -> None:
     config = root / "apps/docs/next.config.mjs"
     if not config.exists():
@@ -194,8 +243,8 @@ def check_docs_site(root: Path, errors: list[str]) -> None:
     proxy = root / "apps/docs/proxy.ts"
     if not proxy.exists():
         errors.append("apps/docs/proxy.ts: missing")
-    elif "api(?:/|$)" not in read(proxy):
-        errors.append("apps/docs/proxy.ts: matcher must exclude /api and /api/... only")
+    else:
+        check_matcher("apps/docs/proxy.ts", read(proxy), errors)
     for path in sorted((root / "apps/docs").rglob("*")):
         if not path.is_file() or "node_modules" in path.parts or ".next" in path.parts:
             continue
@@ -286,7 +335,11 @@ def self_test() -> None:
         write(root, "AGENTS.md", "# A\n\nUse `scripts/missing.py`.\n")
         write(root, "apps/docs/AGENTS.md", "# A\n\n<!-- BEGIN:nextjs-agent-rules -->\n")
         write(root, "apps/docs/next.config.mjs", "createGeistdocs()\n")
-        write(root, "apps/docs/proxy.ts", "matcher: ['/api(?:/|$)']\n")
+        matcher = (
+            "/((?!vc-ap-[^/]+/|desktop/api(?:/|$)|desktop/favicon.ico|desktop/diagrams/"
+            "|api(?:/|$)|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)"
+        )
+        write(root, "apps/docs/proxy.ts", f'export const config = {{ matcher: ["{matcher}"] }};\n')
         write(root, "README.md", "[gone](missing.md)\n")
         write(root, "CONTRIBUTING.md", "# C\n")
         write(root, "docs/a.md", "# A\n")
@@ -311,6 +364,13 @@ def self_test() -> None:
                     assert expected in errors, (expected, errors)
                 assert errors.count("heading ends with a period") == 1, errors
                 assert "ignored.md" not in errors, errors
+                assert not any("matcher" in error for error in errors), errors
+                without_top_level_api = matcher.replace("|api(?:/|$)", "", 1)
+                assert without_top_level_api != matcher
+                write(root, "apps/docs/proxy.ts", f'export const config = {{ matcher: ["{without_top_level_api}"] }};\n')
+                assert "api(?:/|$)" in read(root / "apps/docs/proxy.ts")
+                regressed = "\n".join(check(root))
+                assert "matcher must exclude /api" in regressed, regressed
                 assert not caller_index.exists(), "self-test wrote the caller's git index"
         finally:
             if previous_index is None:

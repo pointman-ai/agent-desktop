@@ -5,6 +5,8 @@ use agent_desktop_core::{
 };
 use serde_json::json;
 
+use super::active_proof;
+use super::focus_cause::headless_press_refusal;
 use crate::input::deliver::{Decision, Gesture, Request, Scope, decide_route, window_not_active};
 use crate::input::physical::target_keyboard::{Chord, press_for_process};
 use crate::input::physical::target_world::LiveWorld;
@@ -120,8 +122,9 @@ pub(super) fn inactive(process: &ProcessIdentity, window: Option<&WindowInfo>) -
     }
 }
 
-/// Whether the display's active window is the process's. Only an X11 route
-/// has the display's answer; a Wayland session gates on the frame alone.
+/// Whether the display's active window is the process's. Only an X11 route has
+/// the display's answer; a session that cannot activate a window answers
+/// through the compositor's own record instead, which the gate asks separately.
 pub(super) fn display_active(route: &Route, active_pid: Option<u32>, pid: u32) -> bool {
     !matches!(route, Route::X11(_)) || active_pid == Some(pid)
 }
@@ -151,6 +154,8 @@ pub(super) fn focus_verdict(
     }
 }
 
+/// Requires display and accessibility focus proof before delivering a key.
+/// Non-X11 routes also require compositor proof of the target window.
 fn require_active(
     keys: &KeyTxn,
     route: &Route,
@@ -159,13 +164,21 @@ fn require_active(
     deadline: Deadline,
 ) -> Result<(), AdapterError> {
     let pid = process.pid.get();
-    let active = matches!(route, Route::X11(_))
-        .then(|| keys.active_client_pid(deadline))
-        .flatten();
+    let x11 = matches!(route, Route::X11(_));
+    let active = x11.then(|| keys.active_client_pid(deadline)).flatten();
     if !display_active(route, active, pid) {
         return Err(inactive(process, window));
     }
-    focus_verdict(keys.focused_window(pid, deadline), process, window)
+    let focused = keys.focused_window(pid, deadline);
+    let target = window
+        .cloned()
+        .or_else(|| focused.as_ref().ok().and_then(Clone::clone));
+    focus_verdict(focused, process, window)?;
+    if x11 {
+        return Ok(());
+    }
+    let target = target.ok_or_else(|| inactive(process, window))?;
+    active_proof::prove_window(keys.bus, &SessionCapabilities::current(), &target, deadline)
 }
 
 fn window_identity_missing() -> AdapterError {
@@ -261,6 +274,22 @@ pub(super) fn require_display(
     }
 }
 
+/// A headless Wayland press cannot activate a window and is refused before the
+/// accessibility tree is read. A headed press still requires compositor focus proof.
+fn press_display(
+    caps: &SessionCapabilities,
+    policy: InteractionPolicy,
+    deadline: Deadline,
+) -> Result<(), AdapterError> {
+    require_display(caps, deadline)
+        .map_err(|error| error.with_disposition(DeliverySemantics::not_delivered()))?;
+    if caps.wayland_desktop() && !policy.is_headed() {
+        return Err(headless_press_refusal());
+    }
+    Ok(())
+}
+
+/// A scoped press for one application.
 pub(crate) fn press_key_for_app(
     bus: &SharedBus,
     process: ProcessIdentity,
@@ -269,8 +298,7 @@ pub(crate) fn press_key_for_app(
     lease: &InteractionLease,
 ) -> Result<ActionResult, AdapterError> {
     let caps = SessionCapabilities::current();
-    require_display(&caps, lease.deadline())
-        .map_err(|error| error.with_disposition(DeliverySemantics::not_delivered()))?;
+    press_display(&caps, policy, lease.deadline())?;
     let keys = KeyTxn { bus };
     let deadline = lease.deadline();
     refuse_consent_surface(process.pid.get(), deadline)?;
@@ -316,8 +344,7 @@ pub(crate) fn press_key_for_window(
     lease: &InteractionLease,
 ) -> Result<ActionResult, AdapterError> {
     let caps = SessionCapabilities::current();
-    require_display(&caps, lease.deadline())
-        .map_err(|error| error.with_disposition(DeliverySemantics::not_delivered()))?;
+    press_display(&caps, policy, lease.deadline())?;
     let instance = window
         .process_instance
         .as_deref()
