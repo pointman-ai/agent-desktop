@@ -166,6 +166,9 @@ pub(crate) fn requires_permission_report(cmd: &Commands) -> bool {
 
 pub(crate) fn validate_args(cmd: &Commands) -> Result<(), AppError> {
     match cmd {
+        Commands::ElementAt(args) => {
+            args.point()?;
+        }
         Commands::MouseClick(args) => {
             args.resolved_point()?;
         }
@@ -237,7 +240,6 @@ pub(crate) fn validate_args(cmd: &Commands) -> Result<(), AppError> {
             ));
         }
         Commands::Find(_)
-        | Commands::ElementAt(_)
         | Commands::Screenshot(_)
         | Commands::Press(_)
         | Commands::KeyDown(_)
