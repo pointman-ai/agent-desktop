@@ -22,8 +22,8 @@ use crate::system::cursor_overlay::{
 };
 #[cfg(target_os = "windows")]
 use agent_desktop_core::{
-    CURSOR_HIGHLIGHT_HOLD_MS, CURSOR_IDLE_REST_MS, CURSOR_REST_FADE_MS, CursorMotion,
-    CursorOverlayControl, CursorPhase, LABEL_FONT_POINTS, Point, Rect, RestState,
+    CURSOR_IDLE_REST_MS, CURSOR_REST_FADE_MS, CursorMotion, CursorOverlayControl, CursorPhase,
+    LABEL_FONT_POINTS, Point, Rect, RestState,
 };
 #[cfg(target_os = "windows")]
 use std::time::Duration;
@@ -203,13 +203,14 @@ impl SurfaceHost {
         let motion = CursorMotion::new(destination.clone(), destination)
             .with_impact(click)
             .with_ripple(self.presentation.style.ripple());
+        let hold = schedule::effect_hold_ms(target.is_some(), self.presentation.style.highlight());
         let frames = animation::Frames::at(self.topology.refresh_hz());
         loop {
             let elapsed = frames.elapsed_ms();
             let pose = motion.pose(elapsed);
-            let opacity = schedule::highlight_progress(elapsed, CURSOR_HIGHLIGHT_HOLD_MS);
+            let opacity = schedule::highlight_progress(elapsed, hold);
             self.draw(pose.ripple, target.as_ref(), opacity);
-            if elapsed >= motion.total_ms().max(CURSOR_HIGHLIGHT_HOLD_MS) {
+            if elapsed >= motion.total_ms().max(hold) {
                 self.draw(0.0, None, 0.0);
                 return;
             }
