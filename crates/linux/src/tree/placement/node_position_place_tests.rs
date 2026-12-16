@@ -1,7 +1,11 @@
 use super::*;
 use crate::system::shell::extension::shell_window::StagePlace;
 use crate::system::window::native_correlation::NativeCorrelation;
+use crate::system::window::surface_state::SurfaceTransport;
+use crate::tree::placement::Placement as ElementPlacement;
+use crate::tree::placement::WaylandStage;
 use crate::tree::placement::transform::{Space, Transform};
+use crate::tree::placement::visibility::pointer_extents;
 use crate::tree::test_support::helpers::read_of;
 
 fn state_with(correlation: NativeCorrelation, visible: Extents) -> SurfaceState {
@@ -97,7 +101,7 @@ fn a_global_toolkit_without_a_measured_frame_keeps_its_own_rectangles() {
 }
 
 #[test]
-fn staged_global_and_window_relative_coordinates_use_the_right_origins() {
+fn staged_global_coordinates_start_at_the_frame_origin() {
     let frame = Extents {
         x: 1920,
         y: 32,
@@ -110,6 +114,7 @@ fn staged_global_and_window_relative_coordinates_use_the_right_origins() {
             frame,
             space: frame,
         },
+        Space::Screen,
         (1920, 0),
     )
     .expect("stage transform");
@@ -133,36 +138,66 @@ fn staged_global_and_window_relative_coordinates_use_the_right_origins() {
     place_global(&mut tree, Some(calibration));
     assert_eq!(rect(&tree.children[0]), Some((1950, 72, 100, 30)));
     assert_eq!(calibration.to_device(child), Some(expected));
+    assert_eq!(calibration.space(), Space::Screen);
+    assert_eq!(calibration.origin(), (0, 32));
+}
 
+#[test]
+fn a_nonzero_atspi_frame_origin_gives_get_and_snapshot_the_same_bounds() {
+    let frame = Extents {
+        x: 1920,
+        y: 32,
+        width: 800,
+        height: 600,
+    };
+    let transform = Transform::on_stage(
+        1,
+        StagePlace {
+            frame,
+            space: frame,
+        },
+        Space::Window,
+        (1920, 0),
+    )
+    .expect("stage transform");
+    let window = Extents {
+        x: 30,
+        y: 40,
+        width: 100,
+        height: 30,
+    };
+    let screen = Extents {
+        x: 1950,
+        y: 40,
+        width: 100,
+        height: 30,
+    };
+    let expected = Field::Present(Extents {
+        x: 1950,
+        y: 72,
+        width: 100,
+        height: 30,
+    });
     let mut state = SurfaceState::for_test(NativeCorrelation::Incomplete);
-    state.transport = crate::system::window::surface_state::SurfaceTransport::WaylandNative;
+    state.transport = SurfaceTransport::WaylandNative;
     state.placement = Placement::Known {
         visible: frame,
         shadow: (0, 0, 0, 0),
         transform,
     };
-    let gtk = ToolkitId {
-        name: Some("GTK".into()),
-        version: Some("4.14.5".into()),
-        ..Default::default()
+    let mut snapshot = read_of(1, "child", &[]);
+    snapshot.node.extents = Field::Present(screen);
+    place_read_bounds(&mut snapshot, place_from(&state), Some(window));
+    assert_eq!(snapshot.node.extents, expected);
+    let get = ElementPlacement {
+        node: Some(window),
+        transform: Some(transform),
+        wayland: WaylandStage::Placed,
+        ..ElementPlacement::default()
     };
     let mut read = read_of(1, "child", &[]);
-    read.node.extents = Field::Present(child);
-    let window = Extents {
-        x: 10,
-        y: 20,
-        width: 100,
-        height: 30,
-    };
-    place_read_bounds(&mut read, &gtk, place_from(&state), Some(window));
-    assert_eq!(
-        read.node.extents,
-        Field::Present(Extents {
-            x: 1930,
-            y: 52,
-            ..window
-        })
-    );
+    read.node.extents = Field::Present(screen);
+    assert_eq!(pointer_extents(&read, &get), expected.present().copied());
 }
 
 #[test]
@@ -180,17 +215,17 @@ fn a_native_wayland_frame_the_compositor_placed_starts_at_its_transform_origin()
         height: 747,
     };
     let mut state = SurfaceState::for_test(NativeCorrelation::Incomplete);
-    state.transport = crate::system::window::surface_state::SurfaceTransport::WaylandNative;
+    state.transport = SurfaceTransport::WaylandNative;
     state.placement = Placement::Known {
         visible: frame,
         shadow: (26, 23, 26, 29),
-        transform: Transform::on_stage(1, StagePlace { frame, space }, (0, 0))
+        transform: Transform::on_stage(1, StagePlace { frame, space }, Space::Window, (0, 0))
             .expect("stage transform"),
     };
     let place = place_from(&state).expect("the compositor placed the frame");
     assert_eq!(place.origin, (24, 9));
     assert_eq!(place.drawn, Some(frame));
     assert_eq!(place.scale, Quarter::UNIT);
-    state.transport = crate::system::window::surface_state::SurfaceTransport::Unknown;
+    state.transport = SurfaceTransport::Unknown;
     assert_eq!(place_from(&state), None);
 }

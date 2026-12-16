@@ -4,6 +4,7 @@ use super::*;
 use crate::system::shell::extension::shell_window::StagePlace;
 use crate::tree::observe::node_evidence::evidence_for;
 use crate::tree::placement::WaylandStage;
+use crate::tree::placement::transform::Space;
 use crate::tree::test_support::helpers::{read_of, words};
 use crate::tree::vocabulary::role_numbers::{PASSWORD_TEXT, PUSH_BUTTON, SLIDER};
 use crate::tree::vocabulary::states::{ENABLED, READ_ONLY, SENSITIVE, SHOWING, VISIBLE};
@@ -323,6 +324,7 @@ fn a_wayland_frame_the_compositor_placed_has_its_window_rectangle_on_the_stage()
                     frame: stage,
                     space: stage,
                 },
+                Space::Window,
                 (0, 0),
             )
             .expect("stage transform"),

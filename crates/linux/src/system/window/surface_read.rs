@@ -20,6 +20,7 @@ use crate::system::registry::listed_window::ListedWindow;
 use crate::system::registry::registry_app::RegistryApp;
 use crate::system::registry::registry_frames::{AppOutcome, RootRead};
 use crate::system::registry::{Registry, read_registry_for};
+use crate::system::shell::extension::{PlaceQuery, place_windows};
 use crate::system::signal::signal_inventory::{chosen_apps, gather};
 use crate::system::x11::protocol::read_desktops;
 use crate::system::x11::stacking::start_client_stack;
@@ -185,7 +186,7 @@ fn read_with(
     let native = pending.finish(deadline).unwrap_or(X11Read::Unavailable);
     let (windows, endpoint) = without_helpers(windows, caps, &native, deadline)?;
     let mut windows = without_ghosts(windows, &native);
-    let shell = || caps.extension().windows(deadline);
+    let shell = |queries: &[PlaceQuery]| place_windows(caps, queries, deadline);
     let kept = windows.len();
     let mut recovered = Vec::new();
     if full {
