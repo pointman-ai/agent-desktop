@@ -101,6 +101,32 @@ fn socket_validation_uses_the_shared_ownership_predicate() {
 }
 
 #[test]
+fn teardown_discovers_the_pre_v2_socket_while_startup_keeps_the_versioned_one() {
+    let root = std::env::temp_dir().join(format!("ae-d{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).expect("create teardown root");
+    let current = path_for_root(&root, "run-1", None);
+    let legacy = legacy_path_for_root(&root, "run-1");
+    assert_ne!(legacy, current);
+    let legacy_name = legacy.file_name().unwrap().to_string_lossy().into_owned();
+    let legacy_hash = legacy_name
+        .strip_prefix(".cursor-overlay-")
+        .and_then(|value| value.strip_suffix(".sock"))
+        .expect("legacy socket name");
+    assert_eq!(legacy_hash.len(), 16, "{legacy_name}");
+    assert!(legacy_hash.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    let current_listener = bind_private_socket(&current);
+    let legacy_listener = bind_private_socket(&legacy);
+    let (paths, error) = discover_for_root(&root, "run-1").expect("discover session sockets");
+    assert!(error.is_none());
+    assert!(paths.contains(&current), "{paths:?}");
+    assert!(paths.contains(&legacy), "{paths:?}");
+    drop(current_listener);
+    drop(legacy_listener);
+    std::fs::remove_dir_all(&root).expect("remove teardown root");
+}
+
+#[test]
 fn partial_listing_keeps_sockets_but_reports_unconfirmed_teardown() {
     if unsafe { libc::geteuid() } == 0 {
         return;

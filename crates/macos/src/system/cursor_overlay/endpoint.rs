@@ -14,21 +14,6 @@ pub(super) fn path(session_id: &str, agent_id: Option<&str>) -> Result<PathBuf, 
     Ok(path)
 }
 
-pub(super) fn legacy_path(session_id: &str) -> Result<PathBuf, AdapterError> {
-    let root = session::agent_desktop_dir()
-        .map_err(|error| AdapterError::new(ErrorCode::InvalidArgs, error.to_string()))?;
-    let path = socket_for_name(
-        &root,
-        format!(
-            ".cursor-overlay-{:016x}.sock",
-            endpoint_hash(&root, session_id, None)
-        ),
-    );
-    ensure_socket_parent(&path)?;
-    validate_socket_path(&path)?;
-    Ok(path)
-}
-
 pub(super) fn lock_path() -> Result<PathBuf, AdapterError> {
     let root = session::agent_desktop_dir()
         .map_err(|error| AdapterError::new(ErrorCode::InvalidArgs, error.to_string()))?;
@@ -149,23 +134,46 @@ pub(super) fn discover(
 ) -> Result<(Vec<PathBuf>, Option<AdapterError>), AdapterError> {
     let root = session::agent_desktop_dir()
         .map_err(|error| AdapterError::new(ErrorCode::InvalidArgs, error.to_string()))?;
+    discover_for_root(&root, session_id)
+}
+
+/// Socket path used before the endpoint name carried a protocol version.
+fn legacy_path_for_root(root: &Path, session_id: &str) -> PathBuf {
+    socket_for_name(
+        root,
+        format!(
+            ".cursor-overlay-{:016x}.sock",
+            endpoint_hash(root, session_id, None)
+        ),
+    )
+}
+
+/// Lists every private socket a live renderer for the session can be behind,
+/// including the pre-v2 name so teardown reaches a renderer started before an
+/// upgrade. Only teardown calls this.
+fn discover_for_root(
+    root: &Path,
+    session_id: &str,
+) -> Result<(Vec<PathBuf>, Option<AdapterError>), AdapterError> {
     let prefix = format!(
         ".cursor-overlay-{:016x}-",
-        endpoint_hash(&root, session_id, Some(PROTOCOL_VERSION))
+        endpoint_hash(root, session_id, Some(PROTOCOL_VERSION))
     );
     let fallback = private_fallback_root();
-    let expected = path_for_root(&root, session_id, None);
+    let expected = path_for_root(root, session_id, None);
     ensure_socket_parent(&expected)?;
-    let mut paths = [expected, legacy_path(session_id)?]
-        .into_iter()
-        .filter(|path| is_private_socket(path))
-        .collect::<Vec<_>>();
+    let mut paths = Vec::new();
+    for candidate in [expected, legacy_path_for_root(root, session_id)] {
+        if is_private_socket(&candidate) {
+            paths.push(candidate);
+        }
+    }
     let needs_fallback =
-        path_for_root(&root, session_id, Some("agent")).parent() == Some(fallback.as_path());
+        path_for_root(root, session_id, Some("agent")).parent() == Some(fallback.as_path());
     let directories = if needs_fallback && validate_private_directory(&fallback)? {
-        vec![root.clone(), fallback]
+        vec![root.to_path_buf(), fallback]
     } else {
-        vec![root.clone()]
+        vec![root.to_path_buf()]
     };
     let (mut scanned, listing_error) = collect_session_sockets(&directories, &prefix);
     paths.append(&mut scanned);
