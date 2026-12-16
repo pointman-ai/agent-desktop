@@ -55,9 +55,9 @@ const BUFFER: Extents = Extents {
 
 #[test]
 fn a_native_wayland_frame_the_shell_places_lists_its_visible_frame() {
-    for (size, origin, shadow) in [
-        ((700, 520), (458, 124), (0, 0, 0, 0)),
-        ((822, 642), (397, 69), (61, 55, 61, 67)),
+    for (size, space, origin, shadow) in [
+        ((700, 520), FRAME, (458, 124), (0, 0, 0, 0)),
+        ((822, 642), BUFFER, (397, 69), (61, 55, 61, 67)),
     ] {
         let asked = std::cell::Cell::new(0);
         let shell = |queries: &[PlaceQuery]| {
@@ -68,7 +68,7 @@ fn a_native_wayland_frame_the_shell_places_lists_its_visible_frame() {
             asked.set(asked.get() + 1);
             Some(vec![Some(StagePlace {
                 frame: FRAME,
-                space: BUFFER,
+                space,
             })])
         };
         let mut listed = sized(size.0, size.1);
