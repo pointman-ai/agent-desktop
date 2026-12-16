@@ -58,6 +58,7 @@ fn started_session() -> agent_desktop_core::session::SessionManifest {
 fn batch(commands: Value) -> BatchArgs {
     BatchArgs {
         commands_json: commands.to_string(),
+        from_stdin: false,
         stop_on_error: false,
         timeout_ms: 60_000,
     }

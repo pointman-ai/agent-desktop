@@ -106,7 +106,6 @@ pub(crate) enum ReadPurpose {
     State,
     Bounds,
     Value,
-    Actions,
     Frame,
     Structure,
     Shape,
@@ -122,7 +121,7 @@ impl ReadPurpose {
     }
 
     pub(in crate::tree) fn vocabulary(self) -> bool {
-        self.identity() || matches!(self, Self::State | Self::Actions | Self::Value)
+        self.identity() || matches!(self, Self::State | Self::Value)
     }
 
     pub(in crate::tree) fn value(self) -> bool {
@@ -135,10 +134,7 @@ impl ReadPurpose {
     }
 
     pub(in crate::tree) fn actions(self) -> bool {
-        matches!(
-            self,
-            Self::Snapshot | Self::Sampling | Self::Element | Self::Actions
-        )
+        matches!(self, Self::Snapshot | Self::Sampling | Self::Element)
     }
 
     pub(in crate::tree) fn children(self) -> bool {

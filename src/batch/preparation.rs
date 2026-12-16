@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::cli::Commands;
 
-pub(super) const MAX_BATCH_JSON_BYTES: usize = 1024 * 1024;
+pub(crate) const MAX_BATCH_JSON_BYTES: usize = 1024 * 1024;
 pub(super) const MAX_BATCH_ENTRIES: usize = 64;
 
 pub(super) struct PreparedCommand {
@@ -75,15 +75,23 @@ pub(super) fn prepare(
     parse_and_validate(input)?.prepare(permission_report, context)
 }
 
+/// The batch input limit. The stdin route applies it to the bytes it read
+/// before decoding them, so an oversized document reports its size instead of
+/// a UTF-8 error from a character the read cut in half.
+pub(crate) fn check_json_size(len: usize) -> Result<(), AppError> {
+    if len > MAX_BATCH_JSON_BYTES {
+        return Err(limit_error(
+            "Batch JSON exceeds the input limit",
+            json!({ "actual_bytes": len, "max_bytes": MAX_BATCH_JSON_BYTES }),
+        ));
+    }
+    Ok(())
+}
+
 /// Parses every entry and rejects malformed input before any platform state
 /// or permission report is read.
 pub(crate) fn parse_and_validate(input: &str) -> Result<ParsedBatch, AppError> {
-    if input.len() > MAX_BATCH_JSON_BYTES {
-        return Err(limit_error(
-            "Batch JSON exceeds the input limit",
-            json!({ "actual_bytes": input.len(), "max_bytes": MAX_BATCH_JSON_BYTES }),
-        ));
-    }
+    check_json_size(input.len())?;
     let items = agent_desktop_core::commands::batch::parse_commands(input)?;
     if items.len() > MAX_BATCH_ENTRIES {
         return Err(limit_error(

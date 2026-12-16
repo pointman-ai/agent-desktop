@@ -1,11 +1,11 @@
 use crate::{
-    AdapterError, AdapterSession, AppInfo, CursorOverlayControl, Deadline, DeliverySemantics,
+    AdapterError, AppInfo, CursorOverlayControl, Deadline, DeliverySemantics,
     DismissAllNotificationsRequest, DismissNotificationRequest, ErrorCode, FrontWindow,
     ImageBuffer, InteractionLease, InteractionPolicy, KeyCombo, NotificationActionRequest,
     NotificationFilter, NotificationInfo, OperationReport, PermissionReport, PermissionScope,
-    ProcessIdentity, ProviderScriptOutput, ProviderScriptRequest, SessionAffinity, SignalBaseline,
-    SignalFilter, WindowInfo, WindowOp, actions::action_result::ActionResult,
-    system::display_info::DisplayInfo, system::screenshot_target::ScreenshotTarget,
+    ProcessIdentity, ProviderScriptOutput, ProviderScriptRequest, SignalBaseline, SignalFilter,
+    WindowInfo, WindowOp, actions::action_result::ActionResult, system::display_info::DisplayInfo,
+    system::screenshot_target::ScreenshotTarget,
 };
 
 pub trait SystemOps: Send + Sync {
@@ -182,25 +182,14 @@ pub trait SystemOps: Send + Sync {
         Err(AdapterError::not_supported("open_system_surface"))
     }
 
-    /// Opens adapter-native connection affinity for a persistent host.
-    ///
-    /// The returned session may retain platform connection state, but never a resolved element
-    /// handle. Stateless command callers do not need to open a session. Adapters without persistent
-    /// native state return `PLATFORM_NOT_SUPPORTED`.
-    fn open_session(
-        &self,
-        _affinity: &SessionAffinity,
-        _deadline: Deadline,
-    ) -> Result<Box<dyn AdapterSession>, AdapterError> {
-        Err(AdapterError::not_supported("open_session"))
-    }
-
-    /// Captures a point-in-time [`SignalBaseline`] snapshot, narrowed by `filter` when the caller
-    /// already knows which app it cares about. `deadline` is one absolute budget shared by every
-    /// native read in the capture; an adapter must return `TIMEOUT` rather than publish an
-    /// observation completed at or after it. `wait --event` calls this once at wait-start and again
-    /// on every poll, then diffs the two snapshots with `crate::diff_signals` — the adapter never
-    /// decides what changed, only what the desktop looks like right now.
+    /// Captures a point-in-time [`SignalBaseline`] snapshot,
+    /// narrowed by `filter` when the caller already knows which app it cares
+    /// about. `deadline` is one absolute budget shared by every native read in
+    /// the capture; an adapter must return `TIMEOUT` rather than publish an
+    /// observation completed at or after it. `wait --event` calls this once at
+    /// wait-start and again on every poll, then diffs the two snapshots with
+    /// `crate::diff_signals` — the adapter never decides what changed,
+    /// only what the desktop looks like right now.
     fn capture_signal_baseline(
         &self,
         _filter: &SignalFilter,

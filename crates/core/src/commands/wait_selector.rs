@@ -150,7 +150,7 @@ pub(crate) fn poll_selector<T>(
 ) -> Result<Option<T>, AppError> {
     let mut scheduler = super::wait_scheduler::WaitScheduler::new(adapter, &filter, deadline);
     wait_poll::PollLoop::scheduler(deadline, &mut scheduler)
-        .checked_before_step()
+        .probe_first()
         .run(
             || match observe(deadline) {
                 Ok(Some(result)) => PollOutcome::Ready(Some(result)),
