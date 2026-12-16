@@ -181,6 +181,7 @@ pub(crate) fn submit_drag_effect(
     context: &CommandContext,
     drag_from: Point,
     destination: Point,
+    owner: Option<ProcessId>,
 ) {
     let instruction =
         super::CursorOverlayInstruction::new(destination, context.cursor_overlay(), false).map(
@@ -188,6 +189,7 @@ pub(crate) fn submit_drag_effect(
                 instruction
                     .with_drag_from(Some(drag_from))
                     .with_phase(CursorPhase::Effect)
+                    .with_arrival(CursorArrival::new(false, owner))
             },
         );
     let _ = send(adapter, context, instruction);

@@ -206,3 +206,27 @@ fn partial_listing_keeps_sockets_but_reports_unconfirmed_teardown() {
     drop(listener);
     std::fs::remove_dir_all(&directory).expect("remove scan directory");
 }
+
+#[test]
+fn invalid_retired_socket_keeps_healthy_sockets_and_reports_first_error() {
+    if unsafe { libc::geteuid() } == 0 {
+        return;
+    }
+    let root = PathBuf::from("/tmp").join(format!("ae-i{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).expect("create teardown root");
+    let current = path_for_root(&root, "run-1", None);
+    let per_agent = path_for_root(&root, "run-1", Some("agent-a"));
+    let retired = path_for_version(&root, "run-1", None, Some("v2"));
+    std::fs::write(&retired, "probe").expect("write invalid retired socket");
+    let current_listener = bind_private_socket(&current);
+    let per_agent_listener = bind_private_socket(&per_agent);
+    let (paths, error) = discover_for_root(&root, "run-1").expect("discover session sockets");
+    assert!(paths.contains(&current), "{paths:?}");
+    assert!(paths.contains(&per_agent), "{paths:?}");
+    assert!(!paths.contains(&retired), "{paths:?}");
+    assert!(error.is_some());
+    drop(current_listener);
+    drop(per_agent_listener);
+    std::fs::remove_dir_all(&root).expect("remove teardown root");
+}

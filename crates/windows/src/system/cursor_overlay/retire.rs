@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use agent_desktop_core::CursorOverlayControl;
 
+use super::discover;
 use super::pipe_name;
 use super::transport::{self, ReachOutcome};
 
@@ -34,20 +35,28 @@ const RETIREMENT_BUDGET: Duration = Duration::from_millis(300);
 /// and a sweep that failed must not turn a working enable into an error — the
 /// overlay is fail-soft, and the caller asked to draw, not to tidy up.
 pub(crate) fn sweep(root: &Path, session_id: &str, agent_id: Option<&str>) {
-    for name in retirement_targets(root, session_id, agent_id, &pipe_name::PROTOCOL_GENERATIONS) {
+    let discovered = if agent_id.is_none() {
+        discover::retired_agent_endpoints(root, session_id)
+    } else {
+        Vec::new()
+    };
+    for name in retirement_targets(
+        root,
+        session_id,
+        agent_id,
+        &pipe_name::PROTOCOL_GENERATIONS,
+        &discovered,
+    ) {
         retire(&name, session_id);
     }
 }
 
-/// The pipe names a sweep must clear: each retired generation's name for this
-/// agent and the agent-less name it may also have left drawing, and never a
-/// name of the generation this build is about to use. Pure, so what the sweep
-/// aims at can be asserted without a renderer to aim at.
 fn retirement_targets(
     root: &Path,
     session_id: &str,
     agent_id: Option<&str>,
     ledger: &[&'static str],
+    discovered: &[String],
 ) -> Vec<String> {
     let mut targets = Vec::with_capacity(ledger.len());
     for generation in pipe_name::retired_generations(ledger) {
@@ -62,6 +71,9 @@ fn retirement_targets(
         targets.push(pipe_name::pipe_name_for_generation(
             root, session_id, None, generation,
         ));
+    }
+    if agent_id.is_none() {
+        targets.extend(discovered.iter().cloned());
     }
     targets
 }

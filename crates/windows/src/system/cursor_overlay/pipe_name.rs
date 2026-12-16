@@ -103,7 +103,19 @@ pub(crate) fn session_prefix_for_generation(
 /// reaches a pipe a retired renderer still serves rather than only this
 /// build's. Stopping a session has to stop all of it.
 pub(crate) fn session_prefixes(root: &Path, session_id: &str) -> Vec<String> {
-    PROTOCOL_GENERATIONS
+    session_prefixes_for_generations(root, session_id, &PROTOCOL_GENERATIONS)
+}
+
+pub(crate) fn retired_session_prefixes(root: &Path, session_id: &str) -> Vec<String> {
+    session_prefixes_for_generations(root, session_id, retired_generations(&PROTOCOL_GENERATIONS))
+}
+
+fn session_prefixes_for_generations(
+    root: &Path,
+    session_id: &str,
+    generations: &[&str],
+) -> Vec<String> {
+    generations
         .iter()
         .map(|generation| session_prefix_for_generation(root, session_id, generation))
         .collect()

@@ -1,6 +1,6 @@
-use super::session_endpoints;
+use super::{matching_pipes, session_endpoints};
 use crate::system::cursor_overlay::pipe_name::{
-    PROTOCOL_GENERATIONS, pipe_name_for_generation, session_prefixes,
+    PROTOCOL_GENERATIONS, pipe_name_for_generation, retired_session_prefixes, session_prefixes,
 };
 use std::path::Path;
 
@@ -71,4 +71,24 @@ fn another_sessions_agents_do_not_carry_this_sessions_prefix() {
             "a disable for one session would have reached another session's agent"
         );
     }
+}
+
+#[test]
+fn retired_discovery_matches_only_per_agent_pipes_of_retired_generations() {
+    let retired_generation = PROTOCOL_GENERATIONS[0];
+    let live_generation = PROTOCOL_GENERATIONS[PROTOCOL_GENERATIONS.len() - 1];
+    let retired = pipe_name_for_generation(root(), SESSION, Some("agent-a"), retired_generation);
+    let live = pipe_name_for_generation(root(), SESSION, Some("agent-a"), live_generation);
+    let agentless = pipe_name_for_generation(root(), SESSION, None, retired_generation);
+    let bare = |name: &str| {
+        name.strip_prefix(r"\\.\pipe\")
+            .expect("an endpoint is a pipe name")
+            .to_owned()
+    };
+    let found = matching_pipes(
+        &retired_session_prefixes(root(), SESSION),
+        vec![bare(&retired), bare(&live), bare(&agentless)],
+    );
+
+    assert_eq!(found, vec![retired]);
 }
