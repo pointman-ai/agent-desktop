@@ -44,7 +44,7 @@ fn enable_attribute(
 ) -> Result<(), AdapterError> {
     use core_foundation::{base::TCFType, boolean::CFBoolean, string::CFString};
 
-    if deadline.remaining() <= ENHANCED_MIN_BUDGET {
+    if deadline.remaining() <= minimum_budget(attribute_name) {
         return Err(not_delivered(deadline.timeout_error()));
     }
     let attribute = CFString::new(attribute_name);
@@ -77,6 +77,17 @@ fn enable_attribute(
             .with_disposition(DeliverySemantics::delivered_unverified()));
     }
     Ok(())
+}
+
+/// The budget a write must have left before it is attempted. Only the enhanced
+/// attribute settles afterwards, so only it reserves a minimum; every other
+/// attribute needs only an unexpired deadline.
+fn minimum_budget(attribute_name: &str) -> Duration {
+    if attribute_name == renderer_probe::ENHANCED {
+        ENHANCED_MIN_BUDGET
+    } else {
+        Duration::ZERO
+    }
 }
 
 fn activation_delivered(
@@ -146,6 +157,33 @@ mod tests {
         let error = enable_attribute(&application, renderer_probe::ENHANCED, deadline).unwrap_err();
         assert_eq!(error.code, ErrorCode::Timeout);
         assert_eq!(error.disposition, DeliverySemantics::not_delivered());
+    }
+
+    #[test]
+    fn manual_activation_with_expired_deadline_never_touches_native_handle() {
+        let application = crate::tree::AXElement(std::ptr::null_mut());
+        let deadline = Deadline::after(0).unwrap();
+        let error = enable_attribute(&application, renderer_probe::MANUAL, deadline).unwrap_err();
+        assert_eq!(error.code, ErrorCode::Timeout);
+        assert_eq!(error.disposition, DeliverySemantics::not_delivered());
+    }
+
+    #[test]
+    fn only_enhanced_activation_reserves_a_minimum_budget() {
+        assert_eq!(
+            minimum_budget(renderer_probe::ENHANCED),
+            ENHANCED_MIN_BUDGET
+        );
+        assert_eq!(minimum_budget(renderer_probe::MANUAL), Duration::ZERO);
+        let twenty_ms = Duration::from_millis(20);
+        assert!(
+            twenty_ms > minimum_budget(renderer_probe::MANUAL),
+            "a manual write needs time left, not the enhanced minimum"
+        );
+        assert!(
+            twenty_ms <= minimum_budget(renderer_probe::ENHANCED),
+            "an enhanced write needs the budget its settle follows it with"
+        );
     }
 
     #[test]
