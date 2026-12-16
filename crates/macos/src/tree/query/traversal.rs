@@ -105,6 +105,8 @@ impl LocatorTraversal {
                 stats: &mut self.arena.stats,
                 usage: &mut self.usage,
                 requirements,
+                value_mode:
+                    crate::tree::properties::node_attribute_names::ValueReadMode::RoleFiltered,
                 deadline: self.deadline,
                 child_plan,
             },

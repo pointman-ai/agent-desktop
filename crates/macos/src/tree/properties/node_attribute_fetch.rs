@@ -30,6 +30,7 @@ mod imp {
     pub(crate) fn fetch_node_attrs_with_status_for(
         element: &AXElement,
         requirements: EvidenceRequirements,
+        value_mode: crate::tree::properties::node_attribute_names::ValueReadMode,
         deadline: agent_desktop_core::Deadline,
         usage: &mut crate::tree::observation_usage::ObservationUsage,
     ) -> NodeAttributeRead {
@@ -163,6 +164,7 @@ mod imp {
             subrole.as_deref(),
             role_complete,
             subrole_complete,
+            value_mode,
         ) {
             batch_reads += 1;
             requested_count += 1;

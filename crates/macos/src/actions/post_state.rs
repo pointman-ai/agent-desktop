@@ -125,6 +125,7 @@ fn read_live_observation_once(
             stats: &mut stats,
             usage: &mut usage,
             requirements: EvidenceRequirements::snapshot(),
+            value_mode: crate::tree::properties::node_attribute_names::ValueReadMode::Explicit,
             deadline,
             child_plan,
         },

@@ -139,12 +139,25 @@ mod imp {
         attribute_mask(requirements) & !attribute_bit(VALUE)
     }
 
+    /// How a caller treats roles known to carry no `AXValue`. Bulk traversal
+    /// skips them to save a round trip per node; a single-element read keeps
+    /// reading, because a custom control can publish a value under any role.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub(crate) enum ValueReadMode {
+        RoleFiltered,
+        Explicit,
+    }
+
+    /// Whether `AXValue` may be read. The secure-field and incomplete
+    /// role/subrole guards apply in every mode, so a value is never read from a
+    /// secure field or before the role and subrole are known.
     pub(crate) fn should_read_value(
         requirements: EvidenceRequirements,
         role: Option<&str>,
         subrole: Option<&str>,
         role_complete: bool,
         subrole_complete: bool,
+        mode: ValueReadMode,
     ) -> bool {
         if !role_complete || !subrole_complete {
             return false;
@@ -155,19 +168,25 @@ mod imp {
         if role == "AXSecureTextField" || subrole == Some("AXSecureTextField") {
             return false;
         }
-        let canonical = crate::tree::roles::ax_role_and_subrole_to_str(role, subrole);
-        if is_non_value_role(canonical) {
+        let wanted = requirements.value
+            || (requirements.name && role == "AXStaticText")
+            || (requirements.states && wants_state_value(role, subrole));
+        if !wanted {
             return false;
         }
-        requirements.value
-            || (requirements.name && role == "AXStaticText")
-            || (requirements.states && wants_state_value(role, subrole))
+        match mode {
+            ValueReadMode::Explicit => true,
+            ValueReadMode::RoleFiltered => !is_non_value_role(
+                crate::tree::roles::ax_role_and_subrole_to_str(role, subrole),
+            ),
+        }
     }
 
     /// Pure structural container, chrome, and landmark roles that never carry a
     /// scalar `AXValue`, so reading one is a wasted round trip. Generic groups,
     /// rows, cells, and treeitems are intentionally kept because SwiftUI,
-    /// WebKit, and spreadsheet tables can surface values on them.
+    /// WebKit, and spreadsheet tables can surface values on them. Only a
+    /// role-filtered read skips these; an explicit read still asks.
     fn is_non_value_role(canonical: &str) -> bool {
         matches!(
             canonical,
@@ -221,7 +240,8 @@ pub(crate) use imp::NODE_ATTRIBUTE_COUNT;
 #[cfg(test)]
 pub(crate) use imp::attribute_mask;
 pub(crate) use imp::{
-    copy_node_attribute_values, requested_indices, safe_attribute_mask, should_read_value,
+    ValueReadMode, copy_node_attribute_values, requested_indices, safe_attribute_mask,
+    should_read_value,
 };
 
 #[cfg(all(test, target_os = "macos"))]

@@ -70,27 +70,39 @@ fn role_only_selected_anchor_plan_is_exactly_six_cheap_attributes() {
 fn value_plan_never_fetches_secure_text_content() {
     let requirements = EvidenceRequirements::snapshot();
 
-    assert!(!should_read_value(
-        requirements,
-        Some("AXTextField"),
-        Some("AXSecureTextField"),
-        true,
-        true,
-    ));
+    for mode in [ValueReadMode::RoleFiltered, ValueReadMode::Explicit] {
+        assert!(!should_read_value(
+            requirements,
+            Some("AXTextField"),
+            Some("AXSecureTextField"),
+            true,
+            true,
+            mode,
+        ));
+        assert!(!should_read_value(
+            requirements,
+            None,
+            None,
+            false,
+            true,
+            mode
+        ));
+        assert!(!should_read_value(
+            requirements,
+            Some("AXTextField"),
+            None,
+            true,
+            false,
+            mode,
+        ));
+    }
     assert!(should_read_value(
         requirements,
         Some("AXTextField"),
         None,
         true,
         true,
-    ));
-    assert!(!should_read_value(requirements, None, None, false, true,));
-    assert!(!should_read_value(
-        requirements,
-        Some("AXTextField"),
-        None,
-        true,
-        false,
+        ValueReadMode::RoleFiltered,
     ));
     assert_eq!(
         safe_attribute_mask(requirements)
@@ -130,7 +142,14 @@ fn structural_roles_never_pay_for_an_empty_value_read() {
 
     for role in roles {
         assert!(
-            !should_read_value(requirements, Some(role), None, true, true),
+            !should_read_value(
+                requirements,
+                Some(role),
+                None,
+                true,
+                true,
+                ValueReadMode::RoleFiltered
+            ),
             "{role} is structural and carries no AXValue, so reading one is a wasted round trip"
         );
     }
@@ -155,10 +174,121 @@ fn structural_subroles_skip_the_value_read_too() {
 
     for subrole in subroles {
         assert!(
-            !should_read_value(requirements, Some("AXGroup"), Some(subrole), true, true),
+            !should_read_value(
+                requirements,
+                Some("AXGroup"),
+                Some(subrole),
+                true,
+                true,
+                ValueReadMode::RoleFiltered
+            ),
             "{subrole} canonicalises to a structural role and must skip the value read"
         );
     }
+}
+
+#[test]
+fn explicit_value_reads_keep_custom_controls_under_structural_roles() {
+    let requirements = EvidenceRequirements::snapshot();
+    let roles = ["AXToolbar", "AXGroup", "AXTable", "AXImage", "AXLink"];
+
+    for role in roles {
+        assert!(
+            should_read_value(
+                requirements,
+                Some(role),
+                None,
+                true,
+                true,
+                ValueReadMode::Explicit
+            ),
+            "{role} is skipped only in the bulk filter, and a custom control there can still publish a value"
+        );
+    }
+    for subrole in ["AXLandmarkBanner", "AXTabPanel", "AXSeparatorDockItem"] {
+        assert!(
+            should_read_value(
+                requirements,
+                Some("AXGroup"),
+                Some(subrole),
+                true,
+                true,
+                ValueReadMode::Explicit
+            ),
+            "{subrole} is structural by convention, but an explicit read cannot assume the control agrees"
+        );
+    }
+}
+
+#[test]
+fn explicit_value_reads_still_refuse_secure_fields_and_unknown_roles() {
+    let requirements = EvidenceRequirements::snapshot();
+
+    assert!(!should_read_value(
+        requirements,
+        Some("AXSecureTextField"),
+        None,
+        true,
+        true,
+        ValueReadMode::Explicit,
+    ));
+    assert!(!should_read_value(
+        requirements,
+        Some("AXTextField"),
+        Some("AXSecureTextField"),
+        true,
+        true,
+        ValueReadMode::Explicit,
+    ));
+    assert!(!should_read_value(
+        requirements,
+        Some("AXGroup"),
+        None,
+        false,
+        true,
+        ValueReadMode::Explicit,
+    ));
+    assert!(!should_read_value(
+        requirements,
+        Some("AXGroup"),
+        None,
+        true,
+        false,
+        ValueReadMode::Explicit,
+    ));
+    assert!(!should_read_value(
+        requirements,
+        None,
+        None,
+        true,
+        true,
+        ValueReadMode::Explicit,
+    ));
+}
+
+#[test]
+fn explicit_value_reads_still_need_a_requirement_that_wants_a_value() {
+    let role_only = EvidenceRequirements {
+        role: true,
+        ..EvidenceRequirements::default()
+    };
+
+    assert!(!should_read_value(
+        role_only,
+        Some("AXToolbar"),
+        None,
+        true,
+        true,
+        ValueReadMode::Explicit,
+    ));
+    assert!(!should_read_value(
+        role_only,
+        Some("AXButton"),
+        None,
+        true,
+        true,
+        ValueReadMode::Explicit,
+    ));
 }
 
 #[test]
@@ -187,10 +317,12 @@ fn value_carrying_roles_still_read_their_value() {
     ];
 
     for role in roles {
-        assert!(
-            should_read_value(requirements, Some(role), None, true, true),
-            "{role} can publish state or content through AXValue and must keep reading it"
-        );
+        for mode in [ValueReadMode::RoleFiltered, ValueReadMode::Explicit] {
+            assert!(
+                should_read_value(requirements, Some(role), None, true, true, mode),
+                "{role} can publish state or content through AXValue and must keep reading it in {mode:?}"
+            );
+        }
     }
 }
 
@@ -203,20 +335,23 @@ fn a_switch_subrole_on_a_group_is_not_treated_as_structural() {
         Some("AXGroup"),
         Some("AXSwitch"),
         true,
-        true
+        true,
+        ValueReadMode::RoleFiltered
     ));
     assert!(should_read_value(
         requirements,
         Some("AXGroup"),
         Some("AXToggle"),
         true,
-        true
+        true,
+        ValueReadMode::RoleFiltered
     ));
     assert!(should_read_value(
         requirements,
         Some("AXGroup"),
         None,
         true,
-        true
+        true,
+        ValueReadMode::RoleFiltered
     ));
 }
