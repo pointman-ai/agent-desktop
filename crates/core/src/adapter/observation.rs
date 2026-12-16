@@ -244,14 +244,6 @@ pub trait ObservationOps: Send + Sync {
         Err(AdapterError::not_supported("get_live_state"))
     }
 
-    fn get_live_actions(
-        &self,
-        _handle: &NativeHandle,
-        _deadline: Deadline,
-    ) -> Result<Option<Vec<String>>, AdapterError> {
-        Err(AdapterError::not_supported("get_live_actions"))
-    }
-
     fn get_live_element(
         &self,
         _handle: &NativeHandle,

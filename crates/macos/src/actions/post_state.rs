@@ -44,13 +44,6 @@ pub(crate) fn read_live_element(
     })
 }
 
-pub(crate) fn read_live_actions(
-    element: &AXElement,
-    deadline: Deadline,
-) -> Result<Vec<String>, AdapterError> {
-    Ok(read_live_element(element, deadline)?.available_actions)
-}
-
 fn read_live_observation(
     element: &AXElement,
     deadline: Deadline,

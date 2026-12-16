@@ -142,3 +142,49 @@ fn a_loop_checked_before_its_first_step_reports_timeout_with_the_seeded_error() 
     assert_eq!(reported, 1);
     assert_eq!(polls.get(), 0);
 }
+
+#[test]
+fn a_loop_that_probes_first_reads_once_under_an_expired_deadline() {
+    let _clock = crate::wait::deadline::VirtualClock::freeze();
+    let deadline = Deadline::after(0).unwrap();
+    let polls = Cell::new(0);
+
+    let value = PollLoop::clock(deadline)
+        .probe_first()
+        .run(
+            || {
+                polls.set(polls.get() + 1);
+                PollOutcome::Ready(7u32)
+            },
+            |_| panic!("a first read that settles must not time out"),
+        )
+        .expect("the first read settles the wait");
+
+    assert_eq!(value, 7);
+    assert_eq!(polls.get(), 1);
+}
+
+#[test]
+fn a_loop_that_probes_first_reads_again_only_while_time_remains() {
+    let _clock = crate::wait::deadline::VirtualClock::freeze();
+    let deadline = Deadline::after(150).unwrap();
+    let polls = Cell::new(0);
+
+    let reported = PollLoop::clock(deadline)
+        .probe_first()
+        .run::<u32>(
+            || {
+                polls.set(polls.get() + 1);
+                PollOutcome::Retry(None)
+            },
+            |_| Ok(0),
+        )
+        .expect("the loop reports its own timeout");
+
+    assert_eq!(reported, 0);
+    assert_eq!(
+        polls.get(),
+        2,
+        "a pause the deadline ended must not start another read"
+    );
+}
