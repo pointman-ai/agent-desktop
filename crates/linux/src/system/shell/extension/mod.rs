@@ -178,7 +178,7 @@ pub(crate) fn state(caps: &SessionCapabilities, deadline: Deadline) -> Extension
 
 fn read_token() -> Option<String> {
     let dir = app_names::runtime_subdir(SHELL_DIR)?;
-    let bytes = owner_files::read_named(&dir, TOKEN_FILE).ok()?;
+    let bytes = owner_files::read_private_named(&dir, TOKEN_FILE).ok()?;
     let token = String::from_utf8(bytes).ok()?;
     shell_window::valid_token(&token).then_some(token)
 }
