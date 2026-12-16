@@ -24,7 +24,7 @@ struct RetiredVersion {
 /// Every retired protocol version, oldest first: the unversioned first one,
 /// which bound one socket per session, then v2, which added one socket per
 /// agent. A renderer left running under any of them still draws, so teardown
-/// and the upgrade retirement must reach them all.
+/// must reach them all.
 const RETIRED_VERSIONS: [RetiredVersion; 2] = [
     RetiredVersion {
         version: None,
@@ -36,27 +36,10 @@ const RETIRED_VERSIONS: [RetiredVersion; 2] = [
     },
 ];
 
-/// Every socket an upgrade has to silence for this session: each retired
-/// version's agent-less socket and, where that version bound one socket per
-/// agent, the socket of `agent_id`. Missing the per-agent one left the previous
-/// cursor drawing for the session's whole life, because that renderer draws
-/// alone.
-pub(super) fn retired_paths(
-    session_id: &str,
-    agent_id: Option<&str>,
-) -> Result<Vec<PathBuf>, AdapterError> {
-    let root = session::agent_desktop_dir()
-        .map_err(|error| AdapterError::new(ErrorCode::InvalidArgs, error.to_string()))?;
-    retired_root_paths(&root, session_id, agent_id)
-        .into_iter()
-        .map(|path| {
-            ensure_socket_parent(&path)?;
-            validate_socket_path(&path)?;
-            Ok(path)
-        })
-        .collect()
-}
-
+/// The agent-less socket of every retired version, plus the socket `agent_id`
+/// held under each version that bound one per agent. Missing the per-agent one
+/// left the previous cursor drawing for the session's whole life, because that
+/// renderer draws alone.
 fn retired_root_paths(root: &Path, session_id: &str, agent_id: Option<&str>) -> Vec<PathBuf> {
     let mut paths = Vec::with_capacity(RETIRED_VERSIONS.len() + 1);
     for retired in RETIRED_VERSIONS {
@@ -202,20 +185,30 @@ pub(super) fn discover(
 ) -> Result<(Vec<PathBuf>, Option<AdapterError>), AdapterError> {
     let root = session::agent_desktop_dir()
         .map_err(|error| AdapterError::new(ErrorCode::InvalidArgs, error.to_string()))?;
-    let prefixes = session_prefixes(&root, session_id);
+    discover_for_root(&root, session_id)
+}
+
+/// Lists every private socket a live renderer for the session can be behind,
+/// including the names of retired versions so teardown reaches a renderer
+/// started before an upgrade. Only teardown calls this.
+fn discover_for_root(
+    root: &Path,
+    session_id: &str,
+) -> Result<(Vec<PathBuf>, Option<AdapterError>), AdapterError> {
+    let prefixes = session_prefixes(root, session_id);
     let fallback = private_fallback_root();
-    let expected = path_for_root(&root, session_id, None);
+    let expected = path_for_root(root, session_id, None);
     ensure_socket_parent(&expected)?;
     let mut paths = std::iter::once(expected)
-        .chain(retired_paths(session_id, None)?)
+        .chain(retired_root_paths(root, session_id, None))
         .filter(|path| is_private_socket(path))
         .collect::<Vec<_>>();
     let needs_fallback =
-        path_for_root(&root, session_id, Some("agent")).parent() == Some(fallback.as_path());
+        path_for_root(root, session_id, Some("agent")).parent() == Some(fallback.as_path());
     let directories = if needs_fallback && validate_private_directory(&fallback)? {
-        vec![root.clone(), fallback]
+        vec![root.to_path_buf(), fallback]
     } else {
-        vec![root.clone()]
+        vec![root.to_path_buf()]
     };
     let mut listing_error = None;
     for prefix in &prefixes {

@@ -35,7 +35,6 @@ pub(crate) fn update(control: &CursorOverlayControl) -> Result<(), AdapterError>
     if send_until(&socket, control, deadline)? {
         return Ok(());
     }
-    retire_legacy(control, deadline);
     if control.is_transient() {
         return Ok(());
     }
@@ -196,20 +195,6 @@ fn terminate_child(child: &mut std::process::Child) -> bool {
     let _ = child.kill();
     Deadline::detached_after(2_000)
         .is_ok_and(|deadline| super::super::process::poll_reap(child, deadline))
-}
-
-/// Silences the renderers retired protocol versions left drawing for this
-/// session and, when the control names one, this agent. A `Disable` names no
-/// agent and every generation decodes it, so one control reaches them all.
-fn retire_legacy(control: &CursorOverlayControl, deadline: Deadline) {
-    let Ok(sockets) = super::endpoint::retired_paths(control.session_id(), control.agent_id())
-    else {
-        return;
-    };
-    let disable = CursorOverlayControl::disable(control.session_id().to_owned());
-    for socket in sockets {
-        let _ = send_until(&socket, &disable, deadline);
-    }
 }
 
 fn send_until(
