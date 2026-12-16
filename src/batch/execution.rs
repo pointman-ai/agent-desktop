@@ -1,6 +1,7 @@
 use agent_desktop_core::{
     AdapterError, AppError, Deadline, DeliverySemantics, ErrorCode, PermissionReport,
     PlatformAdapter, SignalBaseline, SignalFilter, context::CommandContext,
+    session::SessionManifestStamp,
 };
 use serde_json::{Value, json};
 
@@ -113,16 +114,12 @@ pub(super) fn execute_parsed(
             .clone()
             .with_inherited_deadline(deadline)
             .with_event_baseline(current_baseline);
-        let runs_session_entry = matches!(&commands[index].command, Commands::Session(_));
         let command = std::mem::replace(&mut commands[index].command, Commands::Version);
         let entry = super::result_entry::completed_entry(
             index,
             &commands[index].name,
             crate::dispatch::dispatch(command, adapter, permission_report, &item_context),
         );
-        if runs_session_entry {
-            session_activity.refresh();
-        }
         let failed = entry["ok"] != true;
         let (entry, oversized) = super::result_entry::bounded_completed_entry(
             index,
@@ -192,27 +189,34 @@ pub(super) fn execute_parsed(
     Ok(body)
 }
 
-/// Whether each session a batch has asked about has ended. The batch reads a
-/// session's manifest the first time one of its entries needs the answer and
-/// keeps it, so an eight-entry run of one session reads the manifest once.
-/// A `session` entry can start, end, or remove a session, so the batch drops
-/// every answer after it runs and reads the manifest again on the next ask.
+/// Whether each session a batch has asked about has ended, with the manifest
+/// stamp that answer was read from. Another process can end a session in the
+/// middle of a batch, so an answer is reused only while the manifest file still
+/// carries the same stamp; a changed or unreadable stamp is read again.
 #[derive(Default)]
 struct SessionActivity {
-    ended: std::collections::HashMap<String, bool>,
+    ended: std::collections::HashMap<String, SessionAnswer>,
+}
+
+#[derive(Clone, Copy)]
+struct SessionAnswer {
+    stamp: Option<SessionManifestStamp>,
+    ended: bool,
 }
 
 impl SessionActivity {
     fn ended(&mut self, session_id: &str) -> bool {
-        let ended = self
-            .ended
-            .entry(session_id.to_owned())
-            .or_insert_with_key(|session_id| manifest_says_ended(session_id));
-        *ended
-    }
-
-    fn refresh(&mut self) {
-        self.ended.clear();
+        let stamp = SessionManifestStamp::read(session_id);
+        if stamp.is_some()
+            && let Some(answer) = self.ended.get(session_id)
+            && answer.stamp == stamp
+        {
+            return answer.ended;
+        }
+        let ended = manifest_says_ended(session_id);
+        self.ended
+            .insert(session_id.to_owned(), SessionAnswer { stamp, ended });
+        ended
     }
 }
 
@@ -296,3 +300,7 @@ fn push_small_entry(results: &mut Vec<Value>, used: &mut usize, entry: Value) {
 #[cfg(test)]
 #[path = "execution_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "session_activity_tests.rs"]
+mod session_activity_tests;
