@@ -55,7 +55,9 @@ pub(super) fn paths(
     Ok(validated_paths(&root, session_id, agent_id))
 }
 
-fn validated_paths(
+/// The retired socket paths under `root` that validate as private, plus the
+/// first validation error, for callers that already know the state directory.
+pub(super) fn validated_paths(
     root: &Path,
     session_id: &str,
     agent_id: Option<&str>,
