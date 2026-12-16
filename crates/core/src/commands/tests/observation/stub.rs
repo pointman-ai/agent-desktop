@@ -16,6 +16,7 @@ pub(super) struct Stub {
     pub(super) state: Option<ElementState>,
     pub(super) bounds: Option<Rect>,
     pub(super) value: Option<String>,
+    pub(super) url: Option<String>,
 }
 
 impl Stub {
@@ -26,6 +27,7 @@ impl Stub {
             state: None,
             bounds: None,
             value: None,
+            url: None,
         }
     }
 }
@@ -129,6 +131,14 @@ impl ObservationOps for Stub {
     ) -> Result<Option<String>, AdapterError> {
         live(&self.value, "get_live_value")
     }
+
+    fn get_element_url(
+        &self,
+        _handle: &NativeHandle,
+        _deadline: Deadline,
+    ) -> Result<Option<String>, AdapterError> {
+        Ok(self.url.clone())
+    }
 }
 
 impl ActionOps for Stub {}
@@ -225,6 +235,7 @@ pub(super) fn snapshot_args() -> SnapshotArgs {
         root_ref: None,
         timeout_ms: None,
         force_electron_a11y: false,
+        since: None,
     }
 }
 
