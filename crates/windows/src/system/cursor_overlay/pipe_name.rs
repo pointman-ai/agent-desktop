@@ -21,11 +21,13 @@ use std::path::Path;
 /// the generation without also handing the previous one to the retirement
 /// sweep, so a renderer still drawing under it cannot be forgotten.
 ///
-/// `w2` displaced `w1` when `Enable` and `Present` gained the `rest_ms` field.
-/// A `w1` renderer denies unknown fields and so refuses a control that carries
-/// it, which is why the field alone was not the fix: the sweep ends whatever
-/// `w1` left running and discovery still lists its per-agent pipes.
-pub(crate) const PROTOCOL_GENERATIONS: [&str; 2] = ["w1", "w2"];
+/// `w2` displaced `w1` when an instruction gained the `arrival` field that
+/// names the target process. `w3` displaced `w2` when `Enable` and `Present`
+/// gained `rest_ms`. Each older renderer denies unknown fields and refuses a
+/// control carrying a field it does not know, so the sweep ends whatever an
+/// earlier generation left running and discovery still lists its per-agent
+/// pipes.
+pub(crate) const PROTOCOL_GENERATIONS: [&str; 3] = ["w1", "w2", "w3"];
 
 /// The generation this build speaks. A child whose marker names a different
 /// one refuses to serve, and its pipe name differs, so a stale renderer is
@@ -81,8 +83,8 @@ pub(crate) fn pipe_name_for_generation(
     }
 }
 
-/// What every one of a session's agent endpoints begins with, without the
-/// pipe prefix that enumeration does not report.
+/// What every one of a session's agent endpoints of `generation` begins with,
+/// without the pipe prefix that enumeration does not report.
 ///
 /// Discovery matches on this rather than on a list of agent ids, because those
 /// ids belong to whoever started the renderers and nothing here is told them.
@@ -103,7 +105,19 @@ pub(crate) fn session_prefix_for_generation(
 /// reaches a pipe a retired renderer still serves rather than only this
 /// build's. Stopping a session has to stop all of it.
 pub(crate) fn session_prefixes(root: &Path, session_id: &str) -> Vec<String> {
-    PROTOCOL_GENERATIONS
+    session_prefixes_for_generations(root, session_id, &PROTOCOL_GENERATIONS)
+}
+
+pub(crate) fn retired_session_prefixes(root: &Path, session_id: &str) -> Vec<String> {
+    session_prefixes_for_generations(root, session_id, retired_generations(&PROTOCOL_GENERATIONS))
+}
+
+fn session_prefixes_for_generations(
+    root: &Path,
+    session_id: &str,
+    generations: &[&str],
+) -> Vec<String> {
+    generations
         .iter()
         .map(|generation| session_prefix_for_generation(root, session_id, generation))
         .collect()

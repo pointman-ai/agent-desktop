@@ -48,13 +48,30 @@ pub(crate) fn session_endpoints(root: &Path, session_id: &str) -> Vec<String> {
         .iter()
         .map(|generation| pipe_name::pipe_name_for_generation(root, session_id, None, generation))
         .collect::<Vec<_>>();
-    for name in list_pipes() {
-        if prefixes.iter().any(|prefix| name.starts_with(prefix)) {
-            found.push(format!(r"\\.\pipe\{name}"));
-        }
-    }
+    found.extend(matching_pipes(&prefixes, list_pipes()));
     found.sort();
     found.dedup();
+    found
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn retired_agent_endpoints(root: &Path, session_id: &str) -> Vec<String> {
+    let prefixes = pipe_name::retired_session_prefixes(root, session_id);
+    matching_pipes(&prefixes, list_pipes())
+}
+
+#[cfg(target_os = "windows")]
+fn matching_pipes(prefixes: &[String], names: Vec<String>) -> Vec<String> {
+    let mut found = names
+        .into_iter()
+        .filter(|name| {
+            prefixes
+                .iter()
+                .any(|prefix| name.starts_with(prefix.as_str()))
+        })
+        .map(|name| format!(r"\\.\pipe\{name}"))
+        .collect::<Vec<_>>();
+    found.sort();
     found
 }
 

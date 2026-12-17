@@ -1,7 +1,7 @@
 use super::{
     CHILD_ARGV_FLAG, PROTOCOL_GENERATION, PROTOCOL_GENERATIONS, child_arguments,
     parse_child_arguments, pipe_name, pipe_name_for_generation, retired_generations,
-    session_prefix_for_generation, session_prefixes,
+    retired_session_prefixes, session_prefix_for_generation, session_prefixes,
 };
 use std::path::Path;
 
@@ -44,8 +44,18 @@ fn a_different_state_root_resolves_to_a_different_name() {
 #[test]
 fn two_generations_resolve_to_different_names() {
     assert_ne!(
-        pipe_name_for_generation(root(), "s0000001", None, "w1"),
-        pipe_name_for_generation(root(), "s0000001", None, "w2")
+        pipe_name_for_generation(
+            root(),
+            "s0000001",
+            None,
+            PROTOCOL_GENERATIONS[PROTOCOL_GENERATIONS.len() - 2]
+        ),
+        pipe_name_for_generation(
+            root(),
+            "s0000001",
+            None,
+            PROTOCOL_GENERATIONS[PROTOCOL_GENERATIONS.len() - 1]
+        )
     );
 }
 
@@ -228,7 +238,8 @@ fn the_session_prefixes_reach_the_agents_of_the_retired_generations() {
             .collect::<Vec<_>>()
     );
     assert!(
-        prefixes.contains(&session_prefix_for_generation(root(), "s0000001", "w1")),
+        prefixes.contains(&session_prefix_for_generation(root(), "s0000001", "w1"))
+            && prefixes.contains(&session_prefix_for_generation(root(), "s0000001", "w2")),
         "a retired generation's agents are still this session's to stop"
     );
     for generation in PROTOCOL_GENERATIONS {
@@ -243,4 +254,23 @@ fn the_session_prefixes_reach_the_agents_of_the_retired_generations() {
             "a {generation} agent endpoint {bare} is unreachable by discovery"
         );
     }
+}
+
+#[test]
+fn retired_session_prefixes_exclude_the_live_generation() {
+    let retired = retired_session_prefixes(root(), "s0000001");
+
+    assert_eq!(
+        retired,
+        retired_generations(&PROTOCOL_GENERATIONS)
+            .iter()
+            .map(|generation| { session_prefix_for_generation(root(), "s0000001", generation) })
+            .collect::<Vec<_>>()
+    );
+    assert!(retired.contains(&session_prefix_for_generation(root(), "s0000001", "w2")));
+    assert!(!retired.contains(&session_prefix_for_generation(
+        root(),
+        "s0000001",
+        PROTOCOL_GENERATION
+    )));
 }

@@ -1,5 +1,6 @@
 use super::{root_paths, session_prefixes, validated_paths};
 use crate::system::cursor_overlay::endpoint::{PROTOCOL_VERSION, endpoint_hash, path_for_version};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 fn root() -> &'static Path {
@@ -16,11 +17,15 @@ fn teardown_scans_the_prefix_of_every_older_version() {
         ".cursor-overlay-{:016x}-",
         endpoint_hash(root(), SESSION, Some("v2"))
     );
+    let v3 = format!(
+        ".cursor-overlay-{:016x}-",
+        endpoint_hash(root(), SESSION, Some("v3"))
+    );
     let prefixes = session_prefixes(root(), SESSION);
 
     assert!(
-        prefixes.contains(&v2) && prefixes.len() == 2,
-        "a v2 renderer's agents are still this session's to stop, got {prefixes:?}"
+        prefixes.contains(&v2) && prefixes.contains(&v3) && prefixes.len() == 3,
+        "a retired renderer's agents are still this session's to stop, got {prefixes:?}"
     );
 }
 
@@ -37,17 +42,21 @@ fn an_agent_upgrade_retires_that_agents_socket_of_every_per_agent_version() {
             path_for_version(root(), SESSION, None, None),
             path_for_version(root(), SESSION, Some("agent-a"), Some("v2")),
             path_for_version(root(), SESSION, None, Some("v2")),
+            path_for_version(root(), SESSION, Some("agent-a"), Some("v3")),
+            path_for_version(root(), SESSION, None, Some("v3")),
         ]
     );
-    assert!(
-        !retired.contains(&path_for_version(
-            root(),
-            SESSION,
-            Some("agent-b"),
-            Some("v2")
-        )),
-        "another agent's renderer is not this agent's to retire"
-    );
+    for version in ["v2", "v3"] {
+        assert!(
+            !retired.contains(&path_for_version(
+                root(),
+                SESSION,
+                Some("agent-b"),
+                Some(version)
+            )),
+            "another agent's renderer is not this agent's to retire"
+        );
+    }
 }
 
 /// A session-wide control names no agent, so it retires the agent-less sockets
@@ -59,6 +68,7 @@ fn a_session_upgrade_retires_only_the_agent_less_sockets() {
         vec![
             path_for_version(root(), SESSION, None, None),
             path_for_version(root(), SESSION, None, Some("v2")),
+            path_for_version(root(), SESSION, None, Some("v3")),
         ]
     );
 }
@@ -86,6 +96,13 @@ fn private_temp_dir() -> std::path::PathBuf {
     std::path::PathBuf::from(String::from_utf8(template).expect("ascii path"))
 }
 
+fn bind_private_socket(path: &Path) -> std::os::unix::net::UnixListener {
+    let listener = std::os::unix::net::UnixListener::bind(path).expect("bind test socket");
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+        .expect("protect test socket");
+    listener
+}
+
 /// One invalid retired socket path must not block silencing the remaining
 /// retired sockets or abort teardown discovery, while preserving the error.
 #[test]
@@ -93,16 +110,21 @@ fn an_invalid_retired_socket_still_returns_valid_sockets_and_preserves_the_error
     let dir = private_temp_dir();
     let v1 = path_for_version(&dir, SESSION, None, None);
     let v2 = path_for_version(&dir, SESSION, None, Some("v2"));
+    let v3 = path_for_version(&dir, SESSION, None, Some("v3"));
     assert_eq!(v1.parent(), Some(dir.as_path()));
     std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&v1)
         .expect("plant invalid v1 entry");
+    let v2_listener = bind_private_socket(&v2);
+    let v3_listener = bind_private_socket(&v3);
 
     let (valid, error) = validated_paths(&dir, SESSION, None);
+    drop(v2_listener);
+    drop(v3_listener);
     std::fs::remove_dir_all(&dir).expect("clean up private temp dir");
 
-    assert_eq!(valid, vec![v2]);
+    assert_eq!(valid, vec![v2, v3]);
     assert!(error.is_some(), "validation error must be preserved");
 }

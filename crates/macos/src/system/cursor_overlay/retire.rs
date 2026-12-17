@@ -24,16 +24,20 @@ struct RetiredVersion {
 
 /// Every retired protocol version, oldest first: the unversioned first one,
 /// which bound one socket per session, then `v2`, which added one socket per
-/// agent. `v3` displaced `v2` when `Enable` and `Present` gained `rest_ms` — a
-/// field a `v2` renderer denies as unknown — so a renderer left running under
-/// either still draws and both have to be reached.
-const RETIRED_VERSIONS: [RetiredVersion; 2] = [
+/// agent, then `v3`, which carried `arrival`. `v4` displaced `v3` for
+/// `rest_ms`, so a renderer left running under any earlier version still draws
+/// and all of them have to be reached.
+const RETIRED_VERSIONS: [RetiredVersion; 3] = [
     RetiredVersion {
         version: None,
         per_agent: false,
     },
     RetiredVersion {
         version: Some("v2"),
+        per_agent: true,
+    },
+    RetiredVersion {
+        version: Some("v3"),
         per_agent: true,
     },
 ];
@@ -68,7 +72,8 @@ pub(super) fn validated_paths(
         let checked = endpoint::ensure_socket_parent(&path)
             .and_then(|()| endpoint::validate_socket_path(&path));
         match checked {
-            Ok(()) => valid.push(path),
+            Ok(true) => valid.push(path),
+            Ok(false) => {}
             Err(error) => {
                 first_error.get_or_insert(error);
             }

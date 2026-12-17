@@ -3,7 +3,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt};
 use std::path::{Path, PathBuf};
 
-pub(super) const PROTOCOL_VERSION: &str = "v3";
+pub(super) const PROTOCOL_VERSION: &str = "v4";
 
 pub(super) fn path(session_id: &str, agent_id: Option<&str>) -> Result<PathBuf, AdapterError> {
     let root = session::agent_desktop_dir()
@@ -112,10 +112,10 @@ fn validate_private_directory(parent: &Path) -> Result<bool, AdapterError> {
     Ok(true)
 }
 
-pub(super) fn validate_socket_path(path: &Path) -> Result<(), AdapterError> {
+pub(super) fn validate_socket_path(path: &Path) -> Result<bool, AdapterError> {
     match std::fs::symlink_metadata(path) {
         Ok(_) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(error) => {
             return Err(
                 AdapterError::internal("Could not verify the cursor overlay socket")
@@ -128,7 +128,7 @@ pub(super) fn validate_socket_path(path: &Path) -> Result<(), AdapterError> {
             "Cursor overlay socket is not owned by the current user",
         ));
     }
-    Ok(())
+    Ok(true)
 }
 
 fn is_private_socket(path: &Path) -> bool {
@@ -157,17 +157,30 @@ fn discover_for_root(
 ) -> Result<(Vec<PathBuf>, Option<AdapterError>), AdapterError> {
     let prefixes = super::retire::session_prefixes(root, session_id);
     let fallback = private_fallback_root();
+    let mut first_error = None;
+    let mut paths = Vec::new();
     let expected = path_for_root(root, session_id, None);
-    ensure_socket_parent(&expected)?;
+    match ensure_socket_parent(&expected).and_then(|()| validate_socket_path(&expected)) {
+        Ok(true) => paths.push(expected),
+        Ok(false) => {}
+        Err(error) => {
+            first_error.get_or_insert(error);
+        }
+    }
     let (retired, retired_error) = super::retire::validated_paths(root, session_id, None);
-    let mut paths = std::iter::once(expected)
-        .chain(retired)
-        .filter(|path| is_private_socket(path))
-        .collect::<Vec<_>>();
+    paths.extend(retired);
+    first_error = first_error.or(retired_error);
     let needs_fallback =
         path_for_root(root, session_id, Some("agent")).parent() == Some(fallback.as_path());
-    let directories = if needs_fallback && validate_private_directory(&fallback)? {
-        vec![root.to_path_buf(), fallback]
+    let directories = if needs_fallback {
+        match validate_private_directory(&fallback) {
+            Ok(true) => vec![root.to_path_buf(), fallback],
+            Ok(false) => vec![root.to_path_buf()],
+            Err(error) => {
+                first_error.get_or_insert(error);
+                vec![root.to_path_buf()]
+            }
+        }
     } else {
         vec![root.to_path_buf()]
     };
@@ -179,13 +192,15 @@ fn discover_for_root(
     }
     paths.sort();
     paths.dedup();
-    let listing_error = listing_error.map(|detail| {
-        AdapterError::internal(
-            "Cursor overlay socket directory could not be fully listed; teardown was not confirmed",
-        )
-        .with_platform_detail(detail)
-    });
-    Ok((paths, retired_error.or(listing_error)))
+    if let Some(detail) = listing_error {
+        first_error.get_or_insert_with(|| {
+            AdapterError::internal(
+                "Cursor overlay socket directory could not be fully listed; teardown was not confirmed",
+            )
+            .with_platform_detail(detail)
+        });
+    }
+    Ok((paths, first_error))
 }
 
 fn collect_session_sockets(
