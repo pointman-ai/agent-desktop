@@ -143,7 +143,7 @@ def check_links(root: Path, errors: list[str]) -> None:
             target = raw.split("#", 1)[0]
             if not target or target.startswith(("http://", "https://", "mailto:", "/", "tel:")):
                 continue
-            if not (path.parent / target).exists() and not (root / target).exists():
+            if not (path.parent / target).exists():
                 errors.append(f"{path.relative_to(root)}: broken link: {raw}")
 
 
@@ -343,6 +343,7 @@ def self_test() -> None:
         write(root, "README.md", "[gone](missing.md)\n")
         write(root, "CONTRIBUTING.md", "# C\n")
         write(root, "docs/a.md", "# A\n")
+        write(root, "docs/guide.md", "# Guide\n\n[root](CONTRIBUTING.md) [up](../CONTRIBUTING.md)\n")
         write(root, "skills/x/SKILL.md", "---\nname: y\ndescription: d\n---\n")
         write(root, ".agents/skills/z/SKILL.md", "---\nname: z\ndescription: d\n---\n")
         write(root, "apps/docs/content/docs/meta.json", '{"pages":["a"]}')
@@ -363,6 +364,8 @@ def self_test() -> None:
                 for expected in ("path does not exist", "broken link", "missing frontmatter", "page b.mdx is not listed", "name must match", "referenced path does not exist"):
                     assert expected in errors, (expected, errors)
                 assert errors.count("heading ends with a period") == 1, errors
+                assert "docs/guide.md: broken link: CONTRIBUTING.md" in errors, errors
+                assert "broken link: ../CONTRIBUTING.md" not in errors, errors
                 assert "ignored.md" not in errors, errors
                 assert not any("matcher" in error for error in errors), errors
                 without_top_level_api = matcher.replace("|api(?:/|$)", "", 1)
