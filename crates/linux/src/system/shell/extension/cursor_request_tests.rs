@@ -46,11 +46,23 @@ fn every_action_sends_only_its_fields_with_numbers_and_never_style_text() {
         let want = json!({
             "action": "present", "session": "s1", "agent": null, "phase": phase, "to": to,
             "from": {"x": 10.0, "y": 20.0}, "target": target, "label": "Go",
-            "travel_ms": 320, "style": styled,
+            "travel_ms": 320, "dwell_ms": 0, "style": styled,
         });
         assert_eq!(sent, want, "{phase}");
         assert!(!sent.to_string().contains('#'));
     }
+}
+
+#[test]
+fn a_present_carries_the_configured_dwell() {
+    let sent = request(json!({
+        "action": "present",
+        "session_id": "s1",
+        "instruction": {"destination": {"x": 1.0, "y": 2.0}, "click": false, "phase": "travel"},
+        "motion": {"travel_max_ms": 400, "dwell_ms": 180},
+    }));
+    assert_eq!(sent["travel_ms"], json!(400));
+    assert_eq!(sent["dwell_ms"], json!(180));
 }
 
 #[test]

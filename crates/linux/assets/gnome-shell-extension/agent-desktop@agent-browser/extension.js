@@ -228,6 +228,7 @@ const MAX_REQUEST_LENGTH = 16384;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_LABEL = 480;
 const MAX_TRAVEL_MS = 5000;
+const MAX_DWELL_MS = 300;
 const MAX_HOLD_MS = 30_000;
 const MAX_COORDINATE = 100000;
 const MAX_CURSORS = 16;
@@ -236,7 +237,7 @@ const PHASES = ['travel', 'drag', 'effect', 'caret', 'caret_follow'];
 const STYLE_FIELDS = ['fill', 'rim', 'accent', 'size'];
 const FIELDS = {
     enable: ['session', 'agent', 'label', 'style'],
-    present: ['session', 'agent', 'label', 'style', 'phase', 'to', 'from', 'target', 'travel_ms'],
+    present: ['session', 'agent', 'label', 'style', 'phase', 'to', 'from', 'target', 'travel_ms', 'dwell_ms'],
     hide: ['session', 'agent'],
     show: ['session', 'agent'],
     disable: ['session'],
@@ -335,6 +336,7 @@ function sanitize(request) {
         from: optional(control.from, value => ranged(value, POINT, 'from')),
         target: optional(control.target, value => ranged(value, RECT, 'target')),
         travelMs: control.travel_ms === undefined ? 0 : whole(control.travel_ms, MAX_TRAVEL_MS, 'travel_ms'),
+        dwellMs: control.dwell_ms === undefined ? 0 : whole(control.dwell_ms, MAX_DWELL_MS, 'dwell_ms'),
     };
 }
 
@@ -355,6 +357,8 @@ class AgentCursor {
         this.root.add_child(this.arrow);
         this.root.add_child(this.label);
         this.placed = false;
+        this.arrival = null;
+        this.dwellSource = 0;
         this.restyle(style);
         layer.add_child(this.root);
     }
@@ -391,26 +395,61 @@ class AgentCursor {
         this.label.text = label ?? '';
     }
 
-    travel(to, durationMs, done) {
-        const distance = Math.hypot(to.x - this.root.x, to.y - this.root.y);
+    stopArrival() {
+        if (this.dwellSource) {
+            GLib.source_remove(this.dwellSource);
+            this.dwellSource = 0;
+        }
+        const done = this.arrival;
+        this.arrival = null;
         this.root.remove_all_transitions();
-        if (!this.placed || durationMs === 0 || distance < 1) {
-            this.placed = true;
-            this.root.set_position(to.x, to.y);
+        if (done)
+            done();
+    }
+
+    dwell(dwellMs, done) {
+        if (dwellMs === 0) {
             done();
             return;
         }
+        this.arrival = done;
+        this.dwellSource = GLib.timeout_add(GLib.PRIORITY_DEFAULT, dwellMs, () => {
+            this.dwellSource = 0;
+            this.arrival = null;
+            done();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    travel(to, durationMs, dwellMs, done) {
+        const distance = Math.hypot(to.x - this.root.x, to.y - this.root.y);
+        this.stopArrival();
+        if (!this.placed || durationMs === 0 || distance < 1) {
+            this.placed = true;
+            this.root.set_position(to.x, to.y);
+            this.dwell(dwellMs, done);
+            return;
+        }
+        this.arrival = done;
         this.root.ease({
             x: to.x,
             y: to.y,
             duration: durationMs,
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            onStopped: () => done(),
+            onStopped: finished => {
+                if (this.arrival !== done)
+                    return;
+                this.arrival = null;
+                if (finished)
+                    this.dwell(dwellMs, done);
+                else
+                    done();
+            },
         });
     }
 
     destroy() {
-        this.root.remove_all_transitions();
+        this.stopArrival();
         this.root.destroy();
     }
 }
@@ -419,7 +458,8 @@ class AgentCursor {
  * Plays validated cursor requests on one layer above every window. Each hold
  * hides the layer until released or expired, and the layer returns when no
  * holds remain. An effect moves its cursor to the destination, as the X11 cursor does, without
- * drawing the ripple or outline; a caret is acknowledged without being drawn.
+ * drawing the ripple or outline; a caret is acknowledged without being drawn, and a travel
+ * answers once the cursor arrives and its dwell has passed.
  */
 class Overlay {
     constructor() {
@@ -526,9 +566,10 @@ class Overlay {
                 agent.setLabel(control.label);
             const to = control.from ?? control.to;
             if (to)
-                return agent.travel(to, control.travelMs, done);
+                return agent.travel(
+                    to, control.travelMs, control.phase === 'travel' ? control.dwellMs : 0, done);
         } else if (control.phase === 'effect' && control.to) {
-            return agent.travel(control.to, 0, done);
+            return agent.travel(control.to, 0, 0, done);
         }
         return done();
     }

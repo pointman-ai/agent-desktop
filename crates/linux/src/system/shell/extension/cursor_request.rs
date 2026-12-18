@@ -35,8 +35,8 @@ fn action(control: &CursorOverlayControl) -> &'static str {
 
 /// The request the extension plays for `control`, built from typed fields
 /// only: colours go as three fractions and never as text a style sheet would
-/// parse, points and rectangles as numbers, the travel as whole milliseconds
-/// and a label cut to [`LABEL_CHARS`].
+/// parse, points and rectangles as numbers, the travel and dwell as whole
+/// milliseconds and a label cut to [`LABEL_CHARS`].
 pub(crate) fn cursor_request(control: &CursorOverlayControl) -> String {
     let mut request = json!({"action": action(control), "session": control.session_id()});
     if !control.is_disable() {
@@ -68,6 +68,7 @@ pub(crate) fn cursor_request(control: &CursorOverlayControl) -> String {
             request["target"] = rect(target);
         }
         request["travel_ms"] = json!(motion.travel_ms().1);
+        request["dwell_ms"] = json!(motion.dwell_ms());
     }
     request.to_string()
 }
