@@ -386,6 +386,12 @@ copy_guest_share() {
   share_build "$1" >/dev/null
 }
 
+guest_share_is_current() {
+  cmp -s "$AD_PROVIDER_DIR/guest-setup.sh" "$1/share/guest-setup.sh" && \
+    cmp -s "$BUILD_DIR/$GUEST_APP/Contents/MacOS/$GUEST_AGENT" \
+      "$1/share/$GUEST_APP/Contents/MacOS/$GUEST_AGENT"
+}
+
 # A sandbox that was set up over SSH has no approved guest agent key, so its setup record is dropped with its key
 # files and the next start opens the setup window once. Any guest agent key it held goes with them, because a
 # migrated guest is enrolled again by a person instead of inheriting trust from anything the guest said.
@@ -613,6 +619,17 @@ needs_setup() {
   fi
 }
 
+outdated_guest_setup() {
+  outdated_name=$1
+  outdated_prefix=$2
+  rm -f "$AD_SANDBOX_DIR/setup_done"
+  if ! guest_share_is_current "$VM_DIR"; then
+    emit_ok needs_setup "${outdated_prefix}The guest agent in sandbox $outdated_name is outdated and cannot verify full Accessibility access on macOS 27.3+. Stop the sandbox and start it again to refresh its shared installer, then run sh \"/Volumes/My Shared Files/guest-setup.sh\" in the guest." "agent-desktop sandbox stop $outdated_name"
+    return 0
+  fi
+  needs_setup "${outdated_prefix}The guest agent in sandbox $outdated_name is outdated and cannot verify full Accessibility access on macOS 27.3+. In the guest, run sh \"/Volumes/My Shared Files/guest-setup.sh\" to update agent-desktop-guest." "$outdated_name"
+}
+
 ACCESSIBILITY_WHERE='System Settings > Privacy & Security > System & App Protection Override (choose Override System Protections, or click i and turn on Control Your Entire Mac and All Apps on macOS 27.3+), Device Control and Data Access (macOS 27.0-27.2), or Accessibility (earlier macOS)'
 GUEST_STEPS="In the guest, turn on automatic login in System Settings > Users & Groups, run sh \"/Volumes/My Shared Files/guest-setup.sh\" in Terminal, then allow agent-desktop-guest under $ACCESSIBILITY_WHERE."
 
@@ -717,8 +734,7 @@ enroll_guest_agent() {
     return 1
   fi
   if ! guest_agent_current "$guest_state"; then
-    rm -f "$AD_SANDBOX_DIR/setup_done"
-    emit_ok needs_setup "Sandbox $enroll_name recorded the guest agent key you approved, but its guest agent is outdated and cannot verify full Accessibility access on macOS 27.3+. In the guest, run sh \"/Volumes/My Shared Files/guest-setup.sh\" to update agent-desktop-guest, then run agent-desktop sandbox status $enroll_name." "agent-desktop sandbox status $enroll_name"
+    outdated_guest_setup "$enroll_name" "Sandbox $enroll_name recorded the guest agent key you approved. "
     return 0
   fi
   case $guest_state in
@@ -762,8 +778,7 @@ check_guest_setup() {
     return 0
   fi
   if ! guest_agent_current "$guest_state"; then
-    rm -f "$AD_SANDBOX_DIR/setup_done"
-    needs_setup "The guest agent in sandbox $name is outdated and cannot verify full Accessibility access on macOS 27.3+. In the guest, run sh \"/Volumes/My Shared Files/guest-setup.sh\" to update agent-desktop-guest." "$name"
+    outdated_guest_setup "$name" ""
     return 0
   fi
   case $guest_state in

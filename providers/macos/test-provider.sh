@@ -55,7 +55,7 @@ FAKE
 fake ps <<'FAKE'
 #!/bin/sh
 while [ "$#" -gt 1 ]; do shift; done
-kill -0 "$1" 2>/dev/null && printf '/opt/build/vmhost run %s\n' "${FAKE_VM_DIR:-$AD_SANDBOX_DIR/vm}"
+kill -0 "$1" 2>/dev/null && printf '/opt/build/vmhost run %s%s\n' "${FAKE_VM_DIR:-$AD_SANDBOX_DIR/vm}" "${FAKE_VM_WINDOW:+ --window}"
 FAKE
 fake vmhost <<'FAKE'
 #!/bin/sh
@@ -397,9 +397,18 @@ put demo running
 provider demo FAKE_GUEST=outdated exec demo -- version
 expect 'direct exec before status refused for stale v1 setup marker' 125 code ACTION_FAILED
 ! grep -q '^vmhost exec ' "$FAKE_LOG" || fail 'direct exec reached an outdated v1 guest before status'
-provider demo FAKE_GUEST=outdated status demo
-expect 'outdated guest agent v1' 0 state needs_setup
+mkdir -p "$tmp/sandboxes/demo/vm/share/agent-desktop-guest.app/Contents/MacOS"
+printf '#!/bin/sh\n# v1\n' > "$tmp/sandboxes/demo/vm/share/guest-setup.sh"
+printf 'old guest agent\n' > "$tmp/sandboxes/demo/vm/share/agent-desktop-guest.app/Contents/MacOS/agent-desktop-guest"
+provider demo FAKE_VM_WINDOW=1 FAKE_GUEST=outdated status demo
+expect 'outdated guest agent v1 in already-running windowed sandbox with stale share' 0 state needs_setup
+[ "$(field next)" = 'agent-desktop sandbox stop demo' ] || fail 'windowed sandbox with stale share did not ask to stop and restart first'
 [ ! -f "$tmp/sandboxes/demo/setup_done" ] || fail 'an outdated v1 guest agent kept setup_done'
+cp "$AD_PROVIDER_DIR/guest-setup.sh" "$tmp/sandboxes/demo/vm/share/guest-setup.sh"
+cp "$tmp/bin/agent-desktop-guest.app/Contents/MacOS/agent-desktop-guest" "$tmp/sandboxes/demo/vm/share/agent-desktop-guest.app/Contents/MacOS/agent-desktop-guest"
+provider demo FAKE_VM_WINDOW=1 FAKE_GUEST=outdated status demo
+expect 'outdated guest agent v1 in restarted windowed sandbox with refreshed share' 0 state needs_setup
+[ "$(field next)" = 'agent-desktop sandbox status demo' ] || fail 'windowed sandbox with current share did not guide guest-setup.sh'
 provider demo exec demo -- version
 expect 'exec refused for outdated guest agent v1' 125 code ACTION_FAILED
 put demo running
