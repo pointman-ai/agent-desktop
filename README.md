@@ -67,6 +67,9 @@ Each command prints one JSON envelope. A trimmed snapshot:
   with `--window-id`.
 - **Dense apps:** map first with `snapshot --skeleton --app Slack -i --compact`, then drill into one region with
   `snapshot --root @s8f3k2p9:e3 -i --compact`.
+- **Compact snapshots:** `snapshot --format outline` returns an indented text outline in `data.outline` with local
+  `eN` refs and a `snapshot @<id>` header. Prefix a local ref with `@<snapshot_id>:` to act on it. The outline omits
+  `available_actions`, `native_id`, `hint`, and `dom_classes`, and rejects `--since`; JSON is the default.
 - **Headless by default.** Ref actions use the accessibility API without moving the pointer or taking focus. The global
   `--headed` flag allows physical input.
 - **Post-action waits** observe the ref's original process. Window-owned refs stay pinned to their original window,

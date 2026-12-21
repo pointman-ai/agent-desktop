@@ -180,6 +180,32 @@ The comparison is the identity fields and nothing else: role, native id, name, a
 
 The full `STALE_REF` envelope after a re-drill is in [Skeleton and drill-down](/desktop/skeleton-and-drill-down#re-drill-after-a-change), and every code with its retry rule is in [Errors and recovery](/desktop/errors-and-recovery).
 
+## Compact outline
+
+`--format outline` returns a compact indented text outline instead of the JSON `tree`, sized for an LLM's context. The first line names the snapshot; each following line is one node, and nested children indent two spaces.
+
+```bash
+agent-desktop snapshot --app gnome-calculator -i --compact --format outline
+```
+
+```json
+{
+  "version": "2.7",
+  "ok": true,
+  "command": "snapshot",
+  "data": {
+    "app": "gnome-calculator",
+    "snapshot_id": "s3in6c857jhw00",
+    "format": "outline",
+    "outline": "snapshot @s3in6c857jhw00\n- window \"Calculator\"\n  - button \"7\" [ref=e9]"
+  }
+}
+```
+
+A node line carries the role, the quoted accessible name, `[ref=eN]` with its states (such as `[ref=e9, focused]`), and then `value`, `description`, `placeholder`, `shortcut`, `subrole`, `role_description`, `rows`, `cols`, `bounds` when requested, `children`, and `truncated` when present. String values are JSON strings.
+
+A ref in the outline is snapshot-local (`e9`): prefix it with `@<snapshot_id>:` to pass it to `click`, `get`, or another ref command, as in `@s3in6c857jhw00:e9`. The outline leaves out fields the JSON tree keeps: `available_actions`, `native_id`, `hint`, and `dom_classes`. Use `--format json` (the default) when you need them. `--since` is not available with `--format outline`; use the JSON delta for changes.
+
 ## Refresh after the UI changes
 
 Refs describe one observation. Re-read after anything that can change the tree, and act only on refs from the latest read of the region:
