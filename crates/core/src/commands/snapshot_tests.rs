@@ -7,11 +7,8 @@ use crate::{AccessibilityNode, WindowInfo};
 use crate::{AdapterError, ErrorCode};
 struct NoopAdapter;
 impl ObservationOps for NoopAdapter {}
-
 impl ActionOps for NoopAdapter {}
-
 impl InputOps for NoopAdapter {}
-
 impl SystemOps for NoopAdapter {
     fn supported_surfaces(&self) -> Vec<SnapshotSurface> {
         vec![SnapshotSurface::Window]
