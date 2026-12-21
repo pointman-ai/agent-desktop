@@ -268,6 +268,7 @@ pub mod format;
 pub(crate) mod grid_collapse;
 pub mod hints;
 pub mod outline;
+pub mod presentation;
 
 pub use format::SnapshotFormat;
 pub(crate) mod ref_owner_observation;
