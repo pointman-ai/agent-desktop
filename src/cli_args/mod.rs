@@ -26,6 +26,8 @@ pub(crate) mod trace;
 pub(crate) mod wait_core;
 
 pub(crate) use snapshot::SnapshotArgs;
+#[cfg(test)]
+pub(crate) use snapshot::SnapshotFormat;
 
 fn default_get_property() -> String {
     "text".to_string()

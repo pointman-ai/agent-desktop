@@ -30,6 +30,7 @@ pub(super) fn snapshot(
             timeout_ms: args.timeout_ms,
             force_electron_a11y: args.force_electron_a11y,
             since: args.since,
+            format: args.format.to_core(),
         },
         adapter,
         context,

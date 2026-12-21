@@ -212,6 +212,7 @@ pub(crate) fn validate_args(cmd: &Commands) -> Result<(), AppError> {
             args.resolved_point()?;
         }
         Commands::Snapshot(args) => {
+            args.format.to_core().validate_delta(args.since.is_some())?;
             if let Some(root) = &args.root {
                 if args.surface != crate::cli_args::Surface::Window {
                     return Err(AppError::invalid_input(

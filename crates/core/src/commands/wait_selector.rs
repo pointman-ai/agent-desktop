@@ -3,13 +3,17 @@ use crate::{
     adapter::{PlatformAdapter, TreeOptions},
     commands::selector_observation::SelectorObservation,
     commands::{
-        query, snapshot as snapshot_cmd,
+        query,
         wait_poll::{self, PollOutcome},
         wait_timeout,
     },
     context::CommandContext,
     refs::refs_store::RefStore,
-    snapshot::{self, emit_snapshot_saved},
+    snapshot::{
+        self, emit_snapshot_saved,
+        format::SnapshotFormat,
+        presentation::{PresentationTiming, SnapshotPresentation},
+    },
     system::process_state::ProcessState,
     trace::trace_artifacts,
 };
@@ -25,6 +29,7 @@ pub struct WaitSelectorInput {
     pub window_id: Option<String>,
     pub opts: TreeOptions,
     pub timeout_ms: u64,
+    pub format: SnapshotFormat,
 }
 
 pub fn execute(
@@ -119,10 +124,11 @@ pub(crate) fn execute_with_ref(
         Ok(Some(SelectorCompletion::Matched(result))) => {
             materialized_response(*result, context, &input, deadline.elapsed().as_millis())
         }
-        Ok(Some(SelectorCompletion::Absent)) => Ok(target_absent_response(
+        Ok(Some(SelectorCompletion::Absent)) => target_absent_response(
             &input.query_raw,
             deadline.elapsed().as_millis(),
-        )),
+            input.format,
+        ),
         Ok(None) => timeout_response(adapter, &input, entry, context, (last_built, last_error)),
         Err(err) if err.code() == ErrorCode::Timeout.as_str() && deadline.is_expired() => {
             timeout_response(
@@ -294,16 +300,23 @@ fn materialized_response(
     trace_artifacts::copy_refmap_if_full(context, &store, &snapshot_id, &result.refmap)?;
     result.bind_snapshot_id(snapshot_id);
     emit_snapshot_saved(context, &result)?;
-    snapshot_cmd::format_snapshot_fields(&result, Some(elapsed_ms), Some(&input.query_raw))
+    let mut presentation = SnapshotPresentation::request(input.format, None)?;
+    presentation.on_snapshot(
+        &result,
+        PresentationTiming {
+            elapsed_ms: Some(elapsed_ms),
+            matched_selector: Some(&input.query_raw),
+        },
+    )
 }
 
-fn target_absent_response(query_raw: &str, elapsed_ms: u128) -> Value {
-    json!({
-        "matched_selector": query_raw,
-        "gone": true,
-        "target_absent": true,
-        "elapsed_ms": elapsed_ms,
-    })
+fn target_absent_response(
+    query_raw: &str,
+    elapsed_ms: u128,
+    format: SnapshotFormat,
+) -> Result<Value, AppError> {
+    let mut presentation = SnapshotPresentation::request(format, None)?;
+    presentation.on_absent(elapsed_ms, query_raw)
 }
 
 fn poll_error_json(err: &AppError) -> Value {

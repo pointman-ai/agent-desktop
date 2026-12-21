@@ -1,7 +1,24 @@
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use serde::Deserialize;
 
 use super::{Surface, WindowScope, snapshot_tree::SnapshotTreeArgs};
+
+#[derive(ValueEnum, Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum SnapshotFormat {
+    #[default]
+    Json,
+    Outline,
+}
+
+impl SnapshotFormat {
+    pub(crate) fn to_core(self) -> agent_desktop_core::snapshot::SnapshotFormat {
+        match self {
+            Self::Json => agent_desktop_core::snapshot::SnapshotFormat::Json,
+            Self::Outline => agent_desktop_core::snapshot::SnapshotFormat::Outline,
+        }
+    }
+}
 
 #[derive(Parser, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -40,4 +57,12 @@ pub(crate) struct SnapshotArgs {
         help = "Return only what changed since this snapshot of the same target"
     )]
     pub since: Option<String>,
+    #[arg(
+        long,
+        value_enum,
+        default_value_t = SnapshotFormat::Json,
+        help = "Output format: json tree, or a compact text outline for LLM context"
+    )]
+    #[serde(default)]
+    pub format: SnapshotFormat,
 }

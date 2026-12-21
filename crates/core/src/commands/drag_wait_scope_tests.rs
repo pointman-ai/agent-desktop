@@ -286,6 +286,7 @@ fn wait_selector_scoped_to_destination_window_finds_the_confirmation() {
             window_id: Some("w-2".into()),
             opts: TreeOptions::default(),
             timeout_ms: 1_000,
+            format: crate::snapshot::SnapshotFormat::Json,
         },
         &adapter,
         &CommandContext::default(),

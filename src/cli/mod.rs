@@ -33,7 +33,7 @@ use crate::cli_args::{
 
 #[derive(Subcommand, Debug)]
 pub(crate) enum Commands {
-    #[command(about = "Capture accessibility tree as structured JSON with @ref IDs")]
+    #[command(about = "Capture accessibility tree as JSON or a compact outline with @ref IDs")]
     Snapshot(SnapshotArgs),
     #[command(about = "Search elements by role, name, value, or text content")]
     Find(FindArgs),

@@ -104,6 +104,33 @@ fn invalid_ref_args_are_rejected_before_permission_preflight() {
 }
 
 #[test]
+fn outline_snapshot_with_since_is_rejected_before_permission_preflight() {
+    let command = Commands::Snapshot(SnapshotArgs {
+        scope: WindowScope {
+            app: None,
+            window_id: None,
+        },
+        tree: SnapshotTreeArgs {
+            max_depth: 10,
+            include_bounds: false,
+            interactive_only: false,
+            compact: false,
+            skeleton: false,
+        },
+        surface: crate::cli_args::Surface::Window,
+        root: None,
+        timeout_ms: None,
+        force_electron_a11y: false,
+        since: Some("sold".into()),
+        format: crate::cli_args::SnapshotFormat::Outline,
+    });
+
+    let err = validate_args(&command).expect_err("the combination is refused");
+
+    assert_eq!(err.code(), "INVALID_ARGS");
+}
+
+#[test]
 fn invalid_snapshot_root_is_rejected_before_permission_preflight() {
     let command = Commands::Snapshot(SnapshotArgs {
         scope: WindowScope {
@@ -122,6 +149,7 @@ fn invalid_snapshot_root_is_rejected_before_permission_preflight() {
         timeout_ms: None,
         force_electron_a11y: false,
         since: None,
+        format: crate::cli_args::SnapshotFormat::Json,
     });
 
     let err = validate_args(&command).expect_err("invalid root fails first");

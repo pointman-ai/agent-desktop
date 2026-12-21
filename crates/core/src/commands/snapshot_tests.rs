@@ -142,6 +142,13 @@ impl SystemOps for WaitSnapshotAdapter {
     }
 }
 
+fn present_json(result: &crate::snapshot::SnapshotResult) -> serde_json::Value {
+    let mut presentation = SnapshotPresentation::request(SnapshotFormat::Json, None).unwrap();
+    presentation
+        .on_snapshot(result, PresentationTiming::default())
+        .unwrap()
+}
+
 fn base_args() -> SnapshotArgs {
     SnapshotArgs {
         app: None,
@@ -156,6 +163,7 @@ fn base_args() -> SnapshotArgs {
         timeout_ms: None,
         force_electron_a11y: false,
         since: None,
+        format: crate::snapshot::SnapshotFormat::Json,
     }
 }
 
@@ -374,22 +382,17 @@ fn an_unproven_capture_is_flagged_in_the_payload() {
         nodes_observed: 1,
         identity_unproven: None,
     };
-    let proven = format_snapshot_fields(&result, None, None).unwrap();
+    let proven = present_json(&result);
     assert!(proven.get("identity_unproven").is_none());
     assert_eq!(proven["window"]["id"], "w-1");
     let crate::SnapshotOwner::Window(window) = &mut result.owner else {
         panic!("expected a window owner");
     };
     window.id.clear();
-    assert!(
-        format_snapshot_fields(&result, None, None)
-            .unwrap()
-            .get("window")
-            .is_none()
-    );
+    assert!(present_json(&result).get("window").is_none());
 
     result.identity_unproven = Some("the whole-window read was cut short".into());
-    let unproven = format_snapshot_fields(&result, None, None).unwrap();
+    let unproven = present_json(&result);
     assert_eq!(unproven["identity_unproven"], true);
     assert_eq!(
         unproven["identity_unproven_reason"],
