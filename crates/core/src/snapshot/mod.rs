@@ -264,8 +264,12 @@ pub(crate) fn emit_snapshot_saved(
 }
 
 pub(crate) mod drill_retry;
+pub mod format;
 pub(crate) mod grid_collapse;
 pub mod hints;
+pub mod outline;
+
+pub use format::SnapshotFormat;
 pub(crate) mod ref_owner_observation;
 pub(crate) mod since;
 pub(crate) mod snapshot_owner;
