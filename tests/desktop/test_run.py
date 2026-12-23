@@ -28,7 +28,8 @@ class Runner(unittest.TestCase):
         self.folder = folder.name
         self.binary = [sys.executable, "-S", FAKE]  # -S starts faster
         self.record = os.path.join(self.folder, "record")
-        for patch in (mock.patch.dict(os.environ, {"FAKE_RECORD": self.record}), mock.patch.object(run, "SETTLE_S", 0)):
+        for patch in (mock.patch.dict(os.environ, {"FAKE_RECORD": self.record}), mock.patch.object(run, "SETTLE_S", 0),
+                      mock.patch.object(rules, "PLATFORM", "linux")):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -88,8 +89,27 @@ class Runner(unittest.TestCase):
             self.assertEqual((status, out), (0, "truth: 1/1\nknown defects: 0\ncoverage: 1/1\nskipped: 1\nabsent: 0\n"))
             status, out, _ = self.suite(FAKE_QUIT="1", FAKE_ACTS="1")
         self.assertEqual(status, 1)
-        self.assertIn("timeout=0 rule=target got=delivered_verified", out)
+        self.assertIn("timeout=0 rule=exit got=delivered_verified", out)
         self.assertEqual(out.count("the app ended elapsed="), 24)
+
+    def test_proof_does_not_verify_an_effect_arriving_after_the_reply(self):
+        row = replace(CLICK, argv=("click",), then=("proof",), data={"text": "hunter2"})
+        status, out, _ = self.suite(row=row)
+        self.assertEqual(status, 1)
+        self.assertIn("rule=verified got=delivered_verified effects=press:press=1", out)
+
+    def test_a_fixture_that_never_becomes_ready_is_reaped(self):
+        fixture = app.App.__new__(app.App)
+        command = f'"{sys.executable}" -S -c "import time; time.sleep(30)"'
+        try:
+            with mock.patch.object(app, "READY_S", 0.2), mock.patch.object(app, "CLOSE_S", 0.1):
+                with self.assertRaisesRegex(app.RunFailed, "no reply to 'start'"):
+                    fixture.__init__(command)
+                self.assertIsNotNone(fixture.process.returncode)
+        finally:
+            if fixture.process.poll() is None:
+                fixture.process.kill()
+                fixture.process.wait()
 
     def test_the_shards_together_run_each_row_once(self):
         rows = [replace(CLICK, name=name, argv=("click", name)) for name in "abc"]  # 6 cases each

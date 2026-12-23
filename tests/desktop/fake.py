@@ -55,7 +55,7 @@ def binary(argv):
         homes = [os.path.basename(os.environ.get(name, "")) for name in ("HOME", "AGENT_DESKTOP_HOME")]
         append(".argv", " ".join(argv + homes))
         time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
-        if os.environ.get("FAKE_ACTS"):
+        if argv[0] == "proof" or os.environ.get("FAKE_ACTS"):
             append("", json.dumps(PRESS))
         if os.environ.get("FAKE_QUIT"):
             append("", '"quit"')
