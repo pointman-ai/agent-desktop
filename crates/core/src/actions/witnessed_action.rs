@@ -15,14 +15,15 @@ use crate::{
     ActionRequest, ActionResult, AdapterError, DeliverySemantics, ErrorCode, InteractionLease,
     NativeHandle, PlatformAdapter,
 };
+use std::time::{Duration, Instant};
 
 /// What the witness does once the action was dispatched.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WitnessStep {
     /// Nothing was sent, or the adapter already proved the effect: no read.
     Leave,
-    /// Sent without proof, or the platform's answer was unclear: one read, no
-    /// wait. An effect that lands later is for the caller to wait for.
+    /// Sent without proof, or the platform's answer was unclear: read what
+    /// changed. An effect that lands later is for the caller to wait for.
     Read,
 }
 
@@ -36,10 +37,12 @@ pub(crate) fn witness_step(dispatch: &Result<ActionResult, AdapterError>) -> Wit
     }
 }
 
-/// How long one witness read waits. The witness is a single read that never
-/// waits for an effect to land, so an application that does not answer it, for
-/// example one that has just opened a modal dialog, costs this much and no more.
-pub(crate) const WITNESS_READ_BUDGET: std::time::Duration = std::time::Duration::from_millis(500);
+/// How long one witness read waits. An application that does not answer it, for
+/// example one that has just opened a modal dialog, costs this much and no more:
+/// a failed read is never repeated.
+pub(crate) const WITNESS_READ_BUDGET: Duration = Duration::from_millis(500);
+/// How long to leave the application between two reads.
+const WITNESS_POLL: Duration = Duration::from_millis(15);
 
 /// The witness read that follows a delivered action, kept for the caller to
 /// run once it has released the interaction lease: the lease covers resolving
@@ -49,17 +52,26 @@ pub(crate) struct PendingWitness {
 }
 
 impl PendingWitness {
+    /// Reads until a strong change shows or `wait` is over, and at least once:
+    /// an application can acknowledge a press before it has acted on it.
     pub(crate) fn settle(
         self,
         adapter: &dyn PlatformAdapter,
         handle: &NativeHandle,
         deadline: crate::Deadline,
         result: ActionResult,
+        wait: Duration,
     ) -> ActionResult {
-        let after = adapter.read_effect_witness(handle, deadline.capped(WITNESS_READ_BUDGET));
-        match after_changes(after, &self.before) {
-            Some(changes) => with_changes(result, &changes),
-            None => adapter_proof(result),
+        let until = Instant::now() + deadline.remaining().min(wait);
+        loop {
+            let after = adapter.read_effect_witness(handle, deadline.capped(WITNESS_READ_BUDGET));
+            let Some(changes) = after_changes(after, &self.before) else {
+                return adapter_proof(result);
+            };
+            if verdict(&changes) == ObservedEffect::Observed || Instant::now() >= until {
+                return with_changes(result, &changes);
+            }
+            std::thread::sleep(WITNESS_POLL);
         }
     }
 }
@@ -107,7 +119,7 @@ pub(crate) fn execute_witnessed_action(
 ) -> Result<ActionResult, AdapterError> {
     match dispatch_witnessed(adapter, handle, request, lease) {
         (Ok(result), Some(pending)) => {
-            Ok(pending.settle(adapter, handle, lease.deadline(), result))
+            Ok(pending.settle(adapter, handle, lease.deadline(), result, Duration::ZERO))
         }
         (dispatch, _) => dispatch,
     }

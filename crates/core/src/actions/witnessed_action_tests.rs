@@ -271,3 +271,60 @@ fn a_refusal_that_sent_nothing_stays_an_error_whatever_the_target_does() {
         assert_eq!(*adapter.read_count.lock().unwrap(), 1);
     }
 }
+
+const WAIT: Duration = Duration::from_millis(300);
+
+/// The settled result, how many reads followed the action, and how long it took.
+fn settle_waiting(adapter: &Adapter) -> (ActionResult, usize, Duration) {
+    let handle = NativeHandle::null();
+    let deadline = Deadline::after(2000).unwrap();
+    let lease = InteractionLease::guarded(deadline, ()).unwrap();
+    let request = ActionRequest::headless(Action::Click);
+    let (result, pending) = dispatch_witnessed(adapter, &handle, request, &lease);
+    let started = Instant::now();
+    let settled = pending
+        .unwrap()
+        .settle(adapter, &handle, deadline, result.unwrap(), WAIT);
+    let reads = *adapter.read_count.lock().unwrap() - 1;
+    (settled, reads, started.elapsed())
+}
+
+#[test]
+fn an_effect_that_lands_after_the_answer_is_seen_and_ends_the_wait() {
+    let before = || Ok(witness(false, "a"));
+    let reads = vec![before(), before(), before(), Ok(witness(true, "a"))];
+    let (result, reads, took) = settle_waiting(&adapter(reads, unverified()));
+    assert_eq!(result.effect, Some(ObservedEffect::Observed));
+    assert_eq!(reads, 3);
+    assert!(took < WAIT, "waited {took:?} after the change showed");
+}
+
+#[test]
+fn a_weak_change_does_not_end_the_wait_for_a_strong_one() {
+    let reads = vec![
+        Ok(witness(false, "a")),
+        Ok(witness(false, "b")),
+        Ok(witness(true, "b")),
+    ];
+    let (result, ..) = settle_waiting(&adapter(reads, unverified()));
+    assert_eq!(result.effect, Some(ObservedEffect::Observed));
+}
+
+#[test]
+fn no_effect_is_reported_only_once_the_wait_is_over() {
+    let reads = vec![Ok(witness(false, "a"))];
+    let (result, _, took) = settle_waiting(&adapter(reads, unverified()));
+    assert_eq!(result.effect, Some(ObservedEffect::NotObserved));
+    assert!(took >= WAIT, "gave up after {took:?}");
+}
+
+#[test]
+fn an_application_that_does_not_answer_is_asked_once() {
+    let reads = vec![
+        Ok(witness(false, "a")),
+        Err(AdapterError::timeout("no answer")),
+    ];
+    let (_, reads, took) = settle_waiting(&adapter(reads, unverified()));
+    assert_eq!(reads, 1);
+    assert!(took < WAIT);
+}
