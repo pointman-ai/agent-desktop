@@ -98,8 +98,8 @@ ROWS = (
         data={"disposition": NOT_SENT, "window": {"title": says("echo args= ")}}),
     refused("launch-no-attach-script", ("launch", ECHO, "--no-attach"), FAILED, {"disposition": NOT_SENT},
             setup=ECHO_RUNS, platforms=LINUX, default_ms=30000),
-    refused("launch-timeout", ("launch", ECHO, "--arg=silent", "--timeout", "1500"), "TIMEOUT",
-            {"details": {"timeout_ms": 1500}}, platforms=LINUX, default_ms=1500),
+    row("launch-no-window", ("launch", ECHO, "--arg=silent", "--timeout", "3000"),
+        data={"pid": lambda pid: isinstance(pid, int) and pid > 0, "window": None}, platforms=LINUX, default_ms=3000),
     # batch: the rules judge its last entry, so `then` judges the whole reply
     row("batch-order", ("version",), "check", "value", False, default_ms=15000,
         then=("batch", entries(on("check"), on("uncheck"), on("is", property="checked"))),
