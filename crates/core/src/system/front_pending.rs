@@ -14,6 +14,7 @@ use super::front_guard::{POLL, give_back, read};
 use super::front_guard_machine::{FrontGuardMachine, Sighting, Step};
 use super::front_outcome::FrontOutcome;
 use super::front_shared::FrontShared;
+use super::later_watch::LaterWatch;
 use crate::{Deadline, adapter::PlatformAdapter};
 
 /// The longest the watch outlives the lease for a helper that has not shown a
@@ -70,15 +71,17 @@ impl FrontPending {
     /// the watch going on beside it on its own thread. The watch ends when
     /// `work` is done and the settle has run, so it adds no time when `work`
     /// outlasts the settle. A helper the target spawned, still running with no
-    /// window shown, keeps it going after that, up to a cap.
+    /// window shown, keeps it going after that, up to a cap. With `later`, the
+    /// watch is left there when `work` is done, for whoever holds it to finish.
     pub(crate) fn run_around<R>(
         self,
         adapter: &dyn PlatformAdapter,
+        later: Option<&LaterWatch>,
         work: impl FnOnce() -> R,
     ) -> (R, FrontResolution) {
         let done = OnceLock::new();
         std::thread::scope(|scope| {
-            let watching = scope.spawn(|| self.watch(adapter, &done));
+            let watching = scope.spawn(|| self.watch(adapter, later, &done));
             let signal = super::front_guard::SignalOnDrop::new(&done, watching.thread().clone());
             let value = work();
             drop(signal);
@@ -91,22 +94,32 @@ impl FrontPending {
     }
 
     /// The rest of the watch with no work beside it.
-    #[cfg(test)]
     pub(crate) fn finish(self, adapter: &dyn PlatformAdapter) -> FrontResolution {
-        self.run_around(adapter, || ()).1
+        self.run_around(adapter, None, || ()).1
     }
 
     fn watch(
         mut self,
         adapter: &dyn PlatformAdapter,
+        later: Option<&LaterWatch>,
         work_done: &OnceLock<Instant>,
     ) -> FrontResolution {
         self.machine.resume();
         let mut over = false;
         let mut listed = Instant::now() - DESCENDANT_POLL;
         while !over {
-            if work_done.get().is_some() && Instant::now() >= self.ends_at {
-                break;
+            if work_done.get().is_some() {
+                if let Some(later) = later {
+                    let outcome = FrontOutcome::from_state(self.machine.state());
+                    later.leave(self);
+                    return FrontResolution {
+                        outcome,
+                        pending_reason: None,
+                    };
+                }
+                if Instant::now() >= self.ends_at {
+                    break;
+                }
             }
             if listed.elapsed() >= DESCENDANT_POLL {
                 listed = Instant::now();

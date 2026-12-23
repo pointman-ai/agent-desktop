@@ -75,7 +75,7 @@ pub fn execute(
     let mut launched = launched?;
     let (front, pending_reason) = match pending {
         Some(pending) => {
-            let resolution = pending.with_deadline(deadline).run_around(adapter, || ()).1;
+            let resolution = pending.with_deadline(deadline).finish(adapter);
             (resolution.outcome, resolution.pending_reason)
         }
         None => (front, None),

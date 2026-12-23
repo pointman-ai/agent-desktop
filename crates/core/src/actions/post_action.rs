@@ -1,15 +1,11 @@
 use crate::actions::witnessed_action::{PendingWitness, Witnessed};
-use crate::system::front_guard::DispatchMark;
+use crate::system::front_guard::{ACTION_SETTLE, DispatchMark, FrontWatch, guarded_deferred};
 use crate::system::front_pending::FrontPending;
+use crate::system::front_target::FrontTarget;
 use crate::{
     Action, ActionRequest, ActionResult, AdapterError, DeliverySemantics, ErrorCode,
     InteractionLease, LiveElement, NativeHandle, PlatformAdapter,
 };
-
-/// How long the front guard keeps watching after a headless action that can
-/// open a window returns: a dialog can take the focus a moment after the
-/// application acknowledges the action.
-const ACTION_SETTLE: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// Settles the disposition of an error from `execute_action` that carries
 /// none. An adapter that refuses an action as unsupported or invalid decides
@@ -40,22 +36,22 @@ pub fn execute_verified_action(
     request: ActionRequest,
     lease: &InteractionLease,
 ) -> Result<ActionResult, AdapterError> {
-    let deadline = lease.deadline();
-    let (result, pending, _front) = execute_verified_deferred(adapter, handle, request, lease)?;
+    let (result, pending, _) = execute_verified_deferred(adapter, handle, request, lease, false)?;
     Ok(match pending {
-        Some(pending) => pending.settle(adapter, handle, deadline, result),
+        Some(pending) => pending.settle(adapter, handle, lease.deadline(), result),
         None => result,
     })
 }
 
 /// As [`execute_verified_action`], but a witness read still owed after the
-/// delivery is returned instead of run, so the caller reads it once it has
-/// released the interaction lease.
+/// delivery is returned, so the caller reads it once it has released the
+/// lease. `after_release` leaves the rest of the front watch to it as well.
 pub(crate) fn execute_verified_deferred(
     adapter: &dyn PlatformAdapter,
     handle: &NativeHandle,
     request: ActionRequest,
     lease: &InteractionLease,
+    after_release: bool,
 ) -> Result<(ActionResult, Option<PendingWitness>, Option<FrontPending>), AdapterError> {
     if !request.action.can_open_window() {
         let (result, pending) =
@@ -63,22 +59,27 @@ pub(crate) fn execute_verified_deferred(
         return result.map(|result| (result, pending, None));
     }
     let policy = request.policy;
-    let target = request.expected_process.as_ref().map_or_else(
-        crate::system::front_target::FrontTarget::default,
-        |process| crate::system::front_target::FrontTarget::of_process(adapter, process.pid.get()),
-    );
-    let (result, front, front_pending) = crate::system::front_guard::guarded_deferred(
+    let target = request
+        .expected_process
+        .as_ref()
+        .map_or_else(FrontTarget::default, |process| {
+            FrontTarget::of_process(adapter, process.pid.get())
+        });
+    let ((result, pending), front, front_pending) = guarded_deferred(
         adapter,
         policy,
         lease,
-        crate::system::front_guard::FrontWatch {
+        FrontWatch {
             target,
             settle: ACTION_SETTLE,
-            after_release: true,
+            after_release,
         },
-        |mark| run_verified_action(adapter, handle, request, lease, mark),
+        |mark| {
+            let ran = run_verified_action(adapter, handle, request, lease, mark);
+            mark.failed_if(ran.0.is_err());
+            ran
+        },
     )?;
-    let (result, pending) = result;
     let mut result = result.map_err(|mut error| {
         front.note_in_error(&mut error);
         error

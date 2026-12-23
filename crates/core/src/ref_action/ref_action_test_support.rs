@@ -31,6 +31,7 @@ pub(crate) fn execute_resolved(
                 &dispatched.handle,
                 target.deadline,
                 dispatched.result,
+                None,
             )
         });
     finish_artifacts(target.target, &pre);
