@@ -15,7 +15,7 @@ Modes:
   cross        core cross-compile checks and the dependency-isolation check
   e2e [ARGS]   desktop tests with real input; ARGS go to tests/desktop/run.py.
                macOS: leave the mouse and keyboard alone. Linux: a private session;
-               DESKTOP_SESSION=x11 (default), mutter, wayland, or sway chooses it.
+               AGENT_DESKTOP_E2E_SESSION=x11 (default), mutter, wayland, or sway chooses it.
   perf         macOS performance A/B against the merge base (macOS hosts only)
 
 The host package set is selected here, so no caller has to remember that the
@@ -174,7 +174,7 @@ case "$mode" in
             Linux*)
                 run "clipboard helper" cargo build --locked --release -p agent-desktop-linux --bins
                 apps="$python tests/desktop/linux"
-                run "desktop tests" bash tests/desktop/linux/session.sh "${DESKTOP_SESSION:-x11}" "${suite[@]}" \
+                run "desktop tests" bash tests/desktop/linux/session.sh "${AGENT_DESKTOP_E2E_SESSION:-x11}" "${suite[@]}" \
                     --liar "$apps/liar.py" --gallery "$apps/gallery_gtk3.py" --gallery "$apps/gallery_gtk4.py" \
                     --gallery "$apps/gallery_qt.py" "${@:2}"
                 ;;

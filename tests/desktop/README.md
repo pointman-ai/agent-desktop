@@ -38,7 +38,7 @@ bash scripts/verify.sh e2e
 ```
 
 On macOS, this moves the pointer, changes the front app, and replaces the clipboard, so leave the mouse and keyboard alone
-until it ends. On Linux, it runs in a private session and never touches your desktop. `DESKTOP_SESSION` chooses the session:
+until it ends. On Linux, it runs in a private session and never touches your desktop. `AGENT_DESKTOP_E2E_SESSION` chooses the session:
 
 | Value | Session | Extra packages |
 |---|---|---|
@@ -48,7 +48,7 @@ until it ends. On Linux, it runs in a private session and never touches your des
 | `sway` | Wayland with a wlroots compositor | `sway`, `wayland-utils` |
 
 ```sh
-DESKTOP_SESSION=wayland bash scripts/verify.sh e2e
+AGENT_DESKTOP_E2E_SESSION=wayland bash scripts/verify.sh e2e
 ```
 
 GNOME on Wayland gives no program the pointer or the focus, so the gallery runs only headless there. Sway gives both, so
