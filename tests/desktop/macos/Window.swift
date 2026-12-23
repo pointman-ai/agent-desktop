@@ -1,6 +1,7 @@
 import AppKit
 
 var liar: Liar!
+let record = Record(intrude: intrude)
 
 func intrude() {
     NSApp.activate(ignoringOtherApps: true)
