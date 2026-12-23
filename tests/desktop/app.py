@@ -1,7 +1,6 @@
 """Start the programs of a run and talk to them: the test app over its pipes, agent-desktop through its JSON."""
 
 import contextlib
-import itertools
 import json
 import queue
 import shlex
@@ -31,15 +30,21 @@ class App:
                                         encoding="utf-8", errors="replace")
         self.lines, self.last = queue.Queue(), {"effects": []}
         threading.Thread(target=self.pump, daemon=True).start()
-        ready = self.read(READY_S)
-        if not ready.get("ready") or not ready.get("app"):
-            raise RunFailed(f"the test app did not say it is ready: {str(ready)[:160]}")
-        self.name, self.pid, self.toolkit = ready["app"], ready.get("pid"), ready.get("toolkit", "")
-        self.parts = set(ready.get("controls", ())) | set(ready.get("surfaces", ()))
+        try:
+            ready = self.read(READY_S)
+            if not ready.get("ready") or not ready.get("app"):
+                raise RunFailed(f"the test app did not say it is ready: {str(ready)[:160]}")
+            self.name, self.pid, self.toolkit = ready["app"], ready.get("pid"), ready.get("toolkit", "")
+            self.parts = set(ready.get("controls", ())) | set(ready.get("surfaces", ()))
+        except BaseException:
+            self.close()
+            raise
 
     def pump(self):
-        for line in itertools.chain(self.process.stdout, [None]):
-            self.lines.put(line)
+        with self.process.stdout as stdout:
+            for line in stdout:
+                self.lines.put(line)
+        self.lines.put(None)
 
     def read(self, seconds, request="start"):
         try:
