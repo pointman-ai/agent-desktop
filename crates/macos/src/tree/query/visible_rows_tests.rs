@@ -1,4 +1,5 @@
-use super::{HeaderSlot, child_indices, run_start, window_offset};
+use super::{HeaderSlot, child_indices, column, rows, run_start, window_offset};
+use crate::tree::query::long_list::fake::{FIRST, FakeList, SHOWN, TOTAL, failing};
 
 #[test]
 fn only_an_unbroken_run_inside_the_table_has_an_offset() {
@@ -40,14 +41,130 @@ fn header_slot_decides_the_source_index_a_ref_path_addresses() {
 }
 
 #[test]
-fn a_column_starts_where_its_shown_items_run_in_the_whole_list() {
-    let start = |shown: &[u8], all: &[u8]| run_start(shown, all, |a, b| a == b);
+fn a_column_starts_at_its_first_item_on_screen_after_a_few_reads() {
+    for first in [0, 1, 2_000, 4_645] {
+        let mut reads = 0;
+        let start = run_start(14, 4_659, |index| {
+            reads += 1;
+            Some(index < first)
+        });
 
-    assert_eq!(start(&[3, 4], &[1, 2, 3, 4, 5]), Some(2));
-    assert_eq!(start(&[1, 2], &[1, 2, 3]), Some(0));
-    assert_eq!(start(&[1, 2, 3], &[1, 2, 3]), None, "all shown");
-    assert_eq!(start(&[1, 3], &[1, 2, 3]), None, "a gap");
-    assert_eq!(start(&[3, 4], &[1, 2, 3]), None, "runs past the end");
-    assert_eq!(start(&[9], &[1, 2]), None, "not in the list");
-    assert_eq!(start(&[], &[1, 2]), None);
+        assert_eq!(start, Some(first));
+        assert!(reads <= 13, "{reads} reads");
+    }
+}
+
+#[test]
+fn a_column_without_a_hidden_or_a_readable_item_has_no_start() {
+    assert_eq!(run_start(3, 3, |_| Some(false)), None, "all shown");
+    assert_eq!(run_start(0, 3, |_| Some(false)), None, "none shown");
+    assert_eq!(run_start(1, 3, |_| None), None, "an unreadable item");
+}
+
+fn assert_never_whole(list: &FakeList) {
+    assert!(list.whole_reads.borrow().is_empty(), "{}", list.fails);
+    assert!(
+        list.built.get() <= 16,
+        "{}: {} items built",
+        list.fails,
+        list.built.get()
+    );
+}
+
+#[test]
+fn a_long_table_gives_its_rows_on_screen() {
+    let list = failing("nothing");
+    let read = rows(&list, 4_096).unwrap();
+
+    assert!(read.complete && read.truncated());
+    assert_eq!((read.elements.len(), read.total_count), (SHOWN, TOTAL));
+    assert_eq!(read.source_indices.index_of(0), FIRST);
+    assert_never_whole(&list);
+}
+
+#[test]
+fn a_long_table_is_never_read_whole_after_a_failed_read() {
+    for fails in [
+        "count AXChildren",
+        "count AXRows",
+        "AXVisibleRows",
+        "no AXVisibleRows",
+        "index",
+        "child_at",
+        "header",
+    ] {
+        let list = failing(fails);
+        let read = rows(&list, 4_096).unwrap_or_else(|| panic!("{fails}: reads every row"));
+
+        assert!(!read.complete, "{fails}");
+        assert_never_whole(&list);
+    }
+}
+
+#[test]
+fn a_long_column_is_never_read_whole_after_a_failed_read() {
+    for fails in [
+        "count AXChildren",
+        "AXVisibleChildren",
+        "no AXVisibleChildren",
+        "top",
+        "child_at",
+    ] {
+        let list = failing(fails);
+        let read = column(&list).unwrap_or_else(|| panic!("{fails}: reads every item"));
+
+        assert!(!read.complete, "{fails}");
+        assert_never_whole(&list);
+    }
+    for fine in ["nothing", "column"] {
+        let list = failing(fine);
+        let read = column(&list).unwrap();
+
+        assert!(read.complete, "{fine}");
+        assert_eq!(read.source_indices.index_of(0), FIRST);
+        assert_never_whole(&list);
+    }
+}
+
+#[test]
+fn a_list_is_read_whole_only_when_short_or_without_the_attribute() {
+    let short = FakeList {
+        total: 16,
+        ..failing("AXVisibleRows")
+    };
+    assert!(rows(&short, 4_096).is_none());
+    assert!(column(&short).is_none());
+    assert!(rows(&failing("without AXVisibleRows"), 4_096).is_none());
+    assert!(column(&failing("without AXVisibleChildren")).is_none());
+}
+
+#[test]
+fn more_rows_on_screen_than_the_budget_are_kept_and_cut_off() {
+    for read in [
+        |list: &FakeList| rows(list, 4_096),
+        |list: &FakeList| column(list),
+    ] {
+        let list = FakeList {
+            total: 9_000,
+            on_screen: 5_000,
+            ..failing("nothing")
+        };
+        let read = read(&list).unwrap();
+
+        assert!(read.complete && read.truncated());
+        assert_eq!((read.elements.len(), read.total_count), (4_096, 9_000));
+        assert_eq!(read.source_indices.index_of(0), FIRST);
+        assert_never_whole(&list);
+    }
+}
+
+#[test]
+fn a_table_that_shows_every_row_is_read_normally_past_the_budget() {
+    let list = FakeList {
+        total: 5_000,
+        on_screen: 5_000,
+        ..failing("nothing")
+    };
+    assert!(rows(&list, 4_096).is_none());
+    assert!(column(&list).is_none());
 }

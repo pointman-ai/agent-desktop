@@ -343,7 +343,7 @@ fn find_menu_descendant(
         }
         Ok((
             hit,
-            surface_read::elements(element, "AXChildren", deadline)?,
+            super::on_screen::children(element, role.as_deref(), deadline)?,
         ))
     })
 }

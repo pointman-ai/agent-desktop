@@ -6,13 +6,18 @@ use super::{
 pub(crate) enum ChildIndices {
     Contiguous(usize),
     Explicit(Vec<usize>),
+    /// The items on screen of a list whose other items are not read, because
+    /// reading one makes the application build it.
+    OnScreen(Vec<usize>),
 }
 
 impl ChildIndices {
     pub(crate) fn index_of(&self, position: usize) -> usize {
         match self {
             Self::Contiguous(first) => first + position,
-            Self::Explicit(indices) => indices.get(position).copied().unwrap_or(position),
+            Self::Explicit(indices) | Self::OnScreen(indices) => {
+                indices.get(position).copied().unwrap_or(position)
+            }
         }
     }
 }
