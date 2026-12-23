@@ -37,6 +37,7 @@ class Pad(Gtk.Box):
         return True
 
     def click(self, gesture, *_):
+        self.grab_focus()
         self.protocol.effect("pad", "click", held(gesture) + BUTTONS[gesture.get_current_button()])
 
     def wheel(self, controller, columns, lines):
@@ -93,7 +94,7 @@ class Wide(Scrolled):
         super().__init__("wide", 30, effect, max_content_width=280, halign=Gtk.Align.START,
                          propagate_natural_width=True)
         # a scroll area takes no name in the tree; its content, as a group, does
-        cells = named(Gtk.Box(accessible_role=Gtk.AccessibleRole.GROUP), "wide")
+        cells = named(Gtk.Box(accessible_role=Gtk.AccessibleRole.GROUP, homogeneous=True), "wide")
         for number in range(1, 31):
             cells.append(named(Gtk.Button(label=f"cell {number}", width_request=56), f"cell {number}"))
         self.set_child(cells)
