@@ -18,7 +18,7 @@ class Protocol:
     def __init__(self, app, controls, surfaces):
         self.app, self.names = app, {"controls": controls, "surfaces": surfaces}
         self.effects, self.values = [], {}
-        self.pending, self.generation, self.quiet = 0, 0, True
+        self.pending, self.generation, self.quiet = 0, 0, 1
 
     def effect(self, control, event, value=None):
         """The signals of the widgets call this. A change by the app itself is no effect."""
@@ -61,11 +61,25 @@ class Protocol:
             answer({"error": f"{line}: {problem!r}"})
 
     def quietly(self, work, *arguments):
-        self.quiet = True
+        *values, answer = arguments
+        self.quiet += 1
+        completed = False
+
+        def release():
+            nonlocal completed
+            if not completed:
+                completed = True
+                self.quiet -= 1
+
+        def done():
+            release()
+            answer()
+
         try:
-            work(*arguments)
-        finally:
-            self.quiet = False
+            work(*values, done)
+        except Exception:
+            release()
+            raise
 
     def cleared(self, answer):
         self.effects, self.pending = [], 0
@@ -82,7 +96,7 @@ class Protocol:
 
     def serve(self):
         """The app calls this once, when its window is on the screen."""
-        self.quiet = False
+        self.quiet -= 1
         about = {"ready": True, "app": "Gallery", "toolkit": self.app.toolkit, "pid": os.getpid()}
         print(json.dumps({**about, **self.names}), flush=True)
         threading.Thread(target=self.read, daemon=True).start()
