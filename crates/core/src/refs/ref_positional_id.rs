@@ -1,6 +1,6 @@
 //! Which native ids of one sibling list are row positions, not identity.
 
-use crate::AccessibilityNode;
+use crate::{AccessibilityNode, RefEntry};
 
 #[cfg(test)]
 #[path = "ref_positional_id_tests.rs"]
@@ -56,7 +56,24 @@ pub(crate) fn positional_flags(siblings: &[(&str, Option<&str>)]) -> Vec<bool> {
     flags
 }
 
-fn is_collection_item_role(role: &str) -> bool {
+/// Whether the element is a place an app may fill with something else while its
+/// token stays the same, so the token alone does not say what it holds.
+pub(crate) fn is_reusable_slot(entry: &RefEntry) -> bool {
+    super::records_grid_position(entry)
+        || is_its_own_row(entry)
+        || (is_collection_item_role(&entry.identity.role) && super::has_stable_text_identity(entry))
+}
+
+/// Whether the capture recorded the element as the row it sits in.
+pub(crate) fn is_its_own_row(entry: &RefEntry) -> bool {
+    entry
+        .scope
+        .row
+        .first()
+        .is_some_and(|row| row.retained_object == entry.identity.retained_object)
+}
+
+pub(crate) fn is_collection_item_role(role: &str) -> bool {
     matches!(
         crate::Role::from_token(role),
         crate::Role::Option | crate::Role::TreeItem | crate::Role::Row | crate::Role::Cell

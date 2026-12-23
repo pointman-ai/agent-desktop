@@ -48,6 +48,7 @@ fn entry() -> RefEntry {
             path_is_absolute: true,
             path: smallvec::SmallVec::new(),
             chain: Default::default(),
+            row: Default::default(),
         },
     }
 }

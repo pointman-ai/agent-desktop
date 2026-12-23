@@ -143,6 +143,7 @@ pub(crate) fn ref_entry(
             path_is_absolute: false,
             path: node.path.clone(),
             chain: Default::default(),
+            row: Default::default(),
         },
     };
     apply_source(&mut entry, source, &node.path);

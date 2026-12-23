@@ -200,6 +200,7 @@ fn entry(bounds: Rect) -> RefEntry {
             path_is_absolute: true,
             path: Default::default(),
             chain: Default::default(),
+            row: Default::default(),
         },
     }
 }

@@ -8,6 +8,10 @@ typedef struct {
     double x;
     double y;
     double ripple;
+    double fold;
+    double dot;
+    double pull;
+    double angle;
 } AgentDesktopCursorFrame;
 
 typedef struct {
@@ -41,6 +45,7 @@ static const CGFloat ADHighlightPad = 5.0;
 
 static __strong NSWindow *ADCursorWindow = nil;
 static __strong CALayer *ADPointer = nil;
+static __strong CAShapeLayer *ADDot = nil;
 static __strong NSWindow *ADRipple = nil;
 static __strong NSWindow *ADBubbleWindow = nil;
 static __strong NSTextField *ADBubbleText = nil;
@@ -141,7 +146,7 @@ static void ADTintPointer(void) {
     rim.strokeColor = ADColor(style->rim, 1.0);
     dart.fillColor = ADColor(style->fill, 1.0);
     dart.strokeColor = ADColor(style->fill, 1.0);
-    ADPointer.transform = CATransform3DMakeScale(style->size, style->size, 1.0);
+    ADDotTint(ADDot);
 }
 
 static CALayer *ADPointerLayer(void) {
@@ -160,6 +165,7 @@ static CALayer *ADPointerLayer(void) {
 
 static void ADMoveCursor(const AgentDesktopCursorFrame *frame, double mainHeight) {
     [ADCursorWindow setFrameOrigin:NSMakePoint(frame->x - ADTipX, mainHeight - frame->y - ADTipY)];
+    ADPointerShape(ADPointer, ADDot, 1.0 - frame->fold, frame->dot, frame->pull, frame->angle);
 }
 
 static NSFont *ADLabelFont(void) {
@@ -245,6 +251,7 @@ void agent_desktop_cursor_overlay_stop(void) {
     ADTrailStop();
     ADCursorWindow = nil;
     ADPointer = nil;
+    ADDot = nil;
     ADRipple = nil;
     ADBubbleWindow = nil;
     ADBubbleText = nil;
@@ -394,6 +401,8 @@ bool agent_desktop_cursor_overlay_run(const AgentDesktopCursorFrame *frames,
                 ADCursorWindow = ADWindow(NSMakeRect(0.0, 0.0, ADStage, ADStage));
                 ADPointer = ADPointerLayer();
                 [ADCursorWindow.contentView.layer addSublayer:ADPointer];
+                ADDot = ADDotLayer(ADPointer.position);
+                [ADCursorWindow.contentView.layer addSublayer:ADDot];
                 ADBubbleWindow = ADBubble();
                 ADRipple = ADRippleWindow();
             }
@@ -421,8 +430,6 @@ bool agent_desktop_cursor_overlay_run(const AgentDesktopCursorFrame *frames,
                 ADLayoutBubble(pillFrame.size);
             }
             bool followsBubble = showsBubble && !changedLabel && ADBubbleWindow.isVisible;
-            [ADRipple setFrameOrigin:NSMakePoint(last->x - ADRippleSize * 0.5,
-                                                 mainHeight - last->y - ADRippleSize * 0.5)];
             size_t movementFrameCount = frameCount;
             bool playsRipple = false;
             for (size_t index = 0; index < frameCount; index += 1) {
@@ -434,7 +441,9 @@ bool agent_desktop_cursor_overlay_run(const AgentDesktopCursorFrame *frames,
             }
             bool highlighted = (config->flags & ADHighlightCue) == 0 || reduceMotion;
 
-            for (size_t index = 0; index < movementFrameCount; index += 1) {
+            CFTimeInterval began = CACurrentMediaTime();
+            size_t index = 0;
+            while (index < movementFrameCount) {
                 ADMoveCursor(&frames[index], mainHeight);
                 if (pointsOnArrival && frames[index].x == last->x && frames[index].y == last->y) {
                     ADPointerImageSelect(ADCursorWindow, ADPointer, true);
@@ -446,11 +455,17 @@ bool agent_desktop_cursor_overlay_run(const AgentDesktopCursorFrame *frames,
                         bubbleFrame.origin.y - frames[index].y + last->y)];
                 }
                 ADPump(app);
-                if (index + 1 < movementFrameCount) {
-                    [NSThread sleepForTimeInterval:config->frameSeconds];
+                if (index + 1 == movementFrameCount) {
+                    break;
                 }
+                double elapsed = CACurrentMediaTime() - began;
+                size_t due = (size_t)(elapsed / config->frameSeconds) + 1;
+                index = MIN(MAX(due, index + 1), movementFrameCount - 1);
+                [NSThread sleepForTimeInterval:MAX(index * config->frameSeconds - elapsed, 0.0)];
             }
             if (playsRipple) {
+                [ADRipple setFrameOrigin:NSMakePoint(last->x - ADRippleSize * 0.5,
+                                                     mainHeight - last->y - ADRippleSize * 0.5)];
                 ADRipplePlay(ADRipple);
                 if (!highlighted) {
                     ADHighlightTarget(config, mainHeight);

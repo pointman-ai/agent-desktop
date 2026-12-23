@@ -44,6 +44,7 @@ fn entry(role: &str) -> RefEntry {
             path_is_absolute: false,
             path: smallvec::smallvec![0, 1],
             chain: Default::default(),
+            row: Default::default(),
         },
     }
 }

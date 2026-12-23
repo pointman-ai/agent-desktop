@@ -155,6 +155,7 @@ fn clickable_entry() -> RefEntry {
             path_is_absolute: false,
             path: SmallVec::new(),
             chain: Default::default(),
+            row: Default::default(),
         },
     }
 }

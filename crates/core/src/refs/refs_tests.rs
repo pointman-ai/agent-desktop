@@ -37,6 +37,7 @@ pub(super) fn entry(role: &str, name: Option<&str>) -> RefEntry {
             path_is_absolute: false,
             path: smallvec::SmallVec::new(),
             chain: Default::default(),
+            row: Default::default(),
         },
     }
 }
@@ -276,6 +277,7 @@ fn test_save_load_roundtrip_with_home_override() {
             path_is_absolute: false,
             path: smallvec::SmallVec::new(),
             chain: Default::default(),
+            row: Default::default(),
         },
     });
     map.save().expect("save should succeed under HomeGuard");

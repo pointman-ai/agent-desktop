@@ -11,7 +11,7 @@ use crate::{
     locator::live_locator::LocatorRefEvidence,
     refs::RefEntry,
     refs::ref_full_predicate::FullPredicate,
-    refs::ref_identity::{element_token, identity_match},
+    refs::ref_identity::{element_token, identity_match, records_grid_position},
     refs::ref_live_predicate::LivePredicate,
 };
 
@@ -132,16 +132,59 @@ fn observe(target: &LiveCheckTarget<'_>) -> Result<ActionabilityEvidence, Adapte
     })
 }
 
-/// Verifies a resolved grid-cell token against the cell's live text so read
-/// commands such as `get`, `is` and rooted reads refuse a cell whose address
-/// was reused after rows or columns moved.
-pub(crate) fn verify_grid_cell_handle(
+/// Verifies that a resolved token still holds what was captured, for commands
+/// that read as well as those that act: a grid cell or row by its own live
+/// text, and any other element by the live text of the row, or group used as one,
+/// that it was captured in.
+/// A row that reads differently was reused, which waiting does not undo, so
+/// that refusal is final.
+pub(crate) fn verify_reused_slot(
     adapter: &dyn PlatformAdapter,
     entry: &RefEntry,
     handle: &NativeHandle,
     deadline: crate::Deadline,
 ) -> Result<(), AdapterError> {
-    if element_token(entry).is_none() || !crate::refs::ref_identity::records_grid_position(entry) {
+    if element_token(entry).is_none() {
+        return Ok(());
+    }
+    if let Some(identity) = entry.scope.row.first()
+        && !crate::refs::ref_identity::ref_positional_id::is_its_own_row(entry)
+    {
+        let row = RefEntry {
+            identity: identity.as_ref().clone(),
+            scope: crate::RefScope {
+                row: entry.scope.row.clone(),
+                ..Default::default()
+            },
+            ..entry.clone()
+        };
+        adapter
+            .resolve_element_strict(&row, deadline)
+            .and_then(|handle| verify_slot(adapter, &row, &handle, deadline))
+            .map_err(|error| settled_if_stale(entry, error))?;
+    }
+    let verified = verify_slot(adapter, entry, handle, deadline);
+    if records_grid_position(entry) {
+        return verified;
+    }
+    verified.map_err(|error| settled_if_stale(entry, error))
+}
+
+fn settled_if_stale(entry: &RefEntry, error: AdapterError) -> AdapterError {
+    if error.code == ErrorCode::StaleRef {
+        crate::refs::resolve_errors::element_token_stale(entry, "row_changed", None)
+    } else {
+        error
+    }
+}
+
+fn verify_slot(
+    adapter: &dyn PlatformAdapter,
+    entry: &RefEntry,
+    handle: &NativeHandle,
+    deadline: crate::Deadline,
+) -> Result<(), AdapterError> {
+    if !crate::refs::ref_identity::ref_positional_id::is_reusable_slot(entry) {
         return Ok(());
     }
     let live = match adapter.get_live_element_without_value(handle, deadline) {

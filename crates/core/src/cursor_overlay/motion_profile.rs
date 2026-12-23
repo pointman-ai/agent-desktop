@@ -43,6 +43,8 @@ pub struct CursorMotionProfile {
     seed: Option<u64>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     no_wait: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    dot_dash: bool,
 }
 
 impl CursorMotionProfile {
@@ -108,6 +110,12 @@ impl CursorMotionProfile {
         self.no_wait = no_wait;
     }
 
+    /// Whether the cursor folds into a dot, darts to its target and opens again, instead of
+    /// travelling as a hand would.
+    pub fn set_dot_dash(&mut self, dot_dash: bool) {
+        self.dot_dash = dot_dash;
+    }
+
     pub const fn travel_ms(&self) -> (u64, u64) {
         (self.travel_min_ms, self.travel_max_ms)
     }
@@ -135,6 +143,10 @@ impl CursorMotionProfile {
     pub const fn no_wait(&self) -> bool {
         self.no_wait
     }
+
+    pub const fn dot_dash(&self) -> bool {
+        self.dot_dash
+    }
 }
 
 impl Default for CursorMotionProfile {
@@ -148,6 +160,7 @@ impl Default for CursorMotionProfile {
             dwell_ms: 0,
             seed: None,
             no_wait: false,
+            dot_dash: false,
         }
     }
 }

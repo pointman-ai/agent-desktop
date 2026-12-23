@@ -83,7 +83,7 @@ fn token_match(
         },
         _ => IdentityMatch::Unknown,
     };
-    if token != IdentityMatch::Match || !records_grid_position(entry) {
+    if token != IdentityMatch::Match || !ref_positional_id::is_reusable_slot(entry) {
         return token;
     }
     if has_stable_text_identity(entry) {
