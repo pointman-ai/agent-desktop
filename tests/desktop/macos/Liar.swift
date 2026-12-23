@@ -40,8 +40,7 @@ class Element: NSAccessibilityElement {
 
     override func setAccessibilityFocused(_ focused: Bool) {
         if focused {
-            record.add(key, "focus")
-            record.locked { record.focus = key }
+            record.arrive(key, "focus")
         }
     }
 
