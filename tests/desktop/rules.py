@@ -76,10 +76,17 @@ def delivered(case, before, after):
             and row.value in (None, e["value"])]
 
 
+def batch_entries(reply):
+    data = reply.get("data")
+    return data.get("results") if isinstance(data, dict) else None
+
+
 def envelope(result):  # the reply, or for `batch` its last entry
-    data = (result.reply or {}).get("data")
-    entries = data.get("results") if isinstance(data, dict) else None
-    return entries[-1] if entries else result.reply or {}
+    reply = result.reply if isinstance(result.reply, dict) else {}
+    entries = batch_entries(reply)
+    if isinstance(entries, list) and entries:
+        return entries[-1] if isinstance(entries[-1], dict) else {}
+    return reply
 
 
 def disposition(result):
@@ -94,15 +101,22 @@ def error_code(result):
     return (envelope(result).get("error") or {}).get("code")
 
 
+def valid_reply(found):
+    if not isinstance(found, dict) or not isinstance(found.get("ok"), bool):
+        return False
+    error = found.get("error")
+    return found["ok"] or (isinstance(error, dict) and all(error.get(key) for key in ("code", "message", "disposition")))
+
+
 def reply(f):
     found = f.result.reply
-    if not isinstance(found, dict) or not isinstance(found.get("ok"), bool):
+    if not valid_reply(found):
         return True
-    if found["ok"]:
-        return f.result.exit != 0
-    error, keys = found.get("error"), ("code", "message", "disposition")
-    complete = isinstance(error, dict) and all(error.get(key) for key in keys)
-    return not complete or f.result.exit not in (1, 2)
+    if not found["ok"]:
+        return f.result.exit not in (1, 2)
+    entries = batch_entries(found)
+    return f.result.exit != 0 or (entries is not None and
+                                  (not isinstance(entries, list) or not all(map(valid_reply, entries))))
 
 
 def policy(f):

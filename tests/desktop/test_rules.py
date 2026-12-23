@@ -69,8 +69,10 @@ class Rules(unittest.TestCase):
     def test_reply_needs_a_complete_error_and_batch_is_read_at_its_entry(self):
         body = {"ok": False, "error": {"code": "X", "message": "x"}}
         self.assertEqual(broken(lies=("deaf@act",), effects=(), body=body, status=1), {"reply"})
-        batch = {"ok": True, "data": {"results": [{"ok": False}, reply()]}}
+        batch = {"ok": True, "data": {"results": [reply(*REFUSAL), reply()]}}
         self.assertEqual(broken(lies=("deaf@act",), effects=(), body=batch), {"verified"})
+        batch["data"]["results"][-1] = body
+        self.assertEqual(broken(lies=("deaf@act",), effects=(), body=batch), {"reply"})
 
     def test_the_desktop_is_a_witness(self):
         moved = dict(DESKTOP, front=7)
@@ -86,8 +88,9 @@ class Rules(unittest.TestCase):
     def test_policy_reads_the_platform_dict_with_a_fallback(self):
         row = replace(CLICK, headless={sys.platform: "POLICY_DENIED", "wayland": "X"})
         other = dict(row=row, effects=(), body=reply(*REFUSAL), status=1)
-        self.assertEqual(broken(**other), {"policy"})
-        self.assertEqual(broken(lies=("absent@find",), **other), set())
+        with mock.patch.object(rules, "PLATFORM", sys.platform):
+            self.assertEqual(broken(**other), {"policy"})
+            self.assertEqual(broken(lies=("absent@find",), **other), set())
         with mock.patch.object(rules, "PLATFORM", "wayland"):
             self.assertEqual(broken(**other), set())
 
