@@ -1,10 +1,12 @@
 use crate::actions::witnessed_action::PendingWitness;
+use crate::system::front_guard::ACTION_SETTLE;
 use crate::system::front_pending::FrontPending;
 use crate::system::later_watch::LaterWatch;
 use crate::{
     ActionRequest, ActionResult, AdapterError, Deadline, InteractionLease, NativeHandle,
     PlatformAdapter, ProcessIdentity,
 };
+use std::time::Duration;
 
 /// The reads a delivered ref action still owes once the interaction lease is
 /// released: the effect witness after the dispatch, and the overlays an action
@@ -29,9 +31,13 @@ impl PostRelease {
     ) -> ActionResult {
         let surfaces_of = self.surfaces_of;
         let witness = self.witness;
+        let effect_wait = match self.front {
+            Some(_) => ACTION_SETTLE,
+            None => Duration::ZERO,
+        };
         let work = move || {
             let result = match witness {
-                Some(witness) => witness.settle(adapter, landed_on, deadline, result),
+                Some(witness) => witness.settle(adapter, landed_on, deadline, result, effect_wait),
                 None => result,
             };
             match surfaces_of {
