@@ -8,6 +8,7 @@ use crate::{
     snapshot::{self, emit_snapshot_saved},
     system::process_state::ProcessState,
     trace::trace_artifacts,
+    tree::renderer_accessibility::PAGE_NOT_DRAWN,
 };
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -53,7 +54,11 @@ pub(crate) fn execute_with_ref(
         },
         deadline,
         |poll_deadline| {
-            let completion = match observe_selector(adapter, &input, entry, &query, poll_deadline) {
+            let observed = observe_selector(adapter, &input, entry, &query, poll_deadline);
+            if observed.is_ok() {
+                forget_undrawn(&mut last_error);
+            }
+            let completion = match observed {
                 Ok(true) if input.gone => None,
                 Ok(true) => {
                     match build_materialization(adapter, &input, entry, &query, poll_deadline) {
@@ -73,7 +78,7 @@ pub(crate) fn execute_with_ref(
                                     input.opts.surface,
                                 ) =>
                         {
-                            last_error = Some(poll_error_json(&err));
+                            note_error(&mut last_error, &err);
                             None
                         }
                         Err(err) => Some(Err(err)),
@@ -89,7 +94,7 @@ pub(crate) fn execute_with_ref(
                         || is_transient_poll_error(&err, input.window_id.as_deref())
                         || is_target_gone_error(&err) =>
                 {
-                    last_error = Some(poll_error_json(&err));
+                    note_error(&mut last_error, &err);
                     None
                 }
                 Err(err) => Some(Err(err)),
@@ -105,7 +110,7 @@ pub(crate) fn execute_with_ref(
             {
                 match build_snapshot(adapter, &input, entry, poll_deadline) {
                     Ok(result) => last_built = Some(result),
-                    Err(error) => last_error = Some(poll_error_json(&error)),
+                    Err(error) => note_error(&mut last_error, &error),
                 }
             }
             Ok(None)
@@ -304,6 +309,27 @@ fn target_absent_response(query_raw: &str, elapsed_ms: u128) -> Value {
     })
 }
 
+/// The last read of a wait is often cut short by its deadline, which says
+/// nothing about the target: it must not hide that the page was never drawn.
+pub(crate) fn note_error(last_error: &mut Option<Value>, err: &AppError) {
+    if !(says_undrawn(last_error) && err.code() == ErrorCode::Timeout.as_str()) {
+        *last_error = Some(poll_error_json(err));
+    }
+}
+
+/// A page that has been read is drawn, so that is no longer why a wait fails.
+pub(crate) fn forget_undrawn(last_error: &mut Option<Value>) {
+    if says_undrawn(last_error) {
+        *last_error = None;
+    }
+}
+
+fn says_undrawn(last_error: &Option<Value>) -> bool {
+    last_error
+        .as_ref()
+        .is_some_and(|last| last["kind"] == PAGE_NOT_DRAWN)
+}
+
 fn poll_error_json(err: &AppError) -> Value {
     let mut value = json!({ "code": err.code(), "message": err.to_string() });
     if let AppError::Adapter(error) = err {
@@ -329,6 +355,7 @@ pub(crate) fn is_transient_poll_error(err: &AppError, window_id: Option<&str>) -
         return false;
     };
     error.is_explicitly_retryable()
+        || error.is_page_not_drawn()
         || (error.code == ErrorCode::ActionNotSupported
             && error.details.as_ref().is_some_and(|details| {
                 details["kind"] == "window_without_accessibility_element"

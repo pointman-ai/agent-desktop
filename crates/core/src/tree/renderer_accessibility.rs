@@ -71,19 +71,33 @@ fn reports_hidden_page(error: &crate::AdapterError) -> bool {
         .is_some_and(|details| details[PAGE_HIDDEN] == true)
 }
 
+pub(crate) const PAGE_NOT_DRAWN: &str = "page_not_drawn";
+
+impl crate::AdapterError {
+    /// The page can be read as soon as its window is shown: a wait keeps
+    /// polling for that, while a single read reports it.
+    pub(crate) fn is_page_not_drawn(&self) -> bool {
+        self.details
+            .as_ref()
+            .is_some_and(|details| details["kind"] == PAGE_NOT_DRAWN)
+    }
+}
+
 /// Accessibility was turned on first, so that the page publishes as soon as the
-/// window shows.
+/// window shows. The words hold after an action too: only the disposition, which
+/// a caller that has acted replaces, says whether anything was done.
 fn page_not_drawn() -> crate::AdapterError {
     crate::AdapterError::new(
         crate::ErrorCode::ActionFailed,
         "The window's page can't be read: the window is covered or off screen, and its page \
-         hasn't been drawn since accessibility was turned on. Nothing was done",
+         hasn't been drawn since accessibility was turned on",
     )
     .with_suggestion(
-        "Have the window shown in front for about a second, then run the command again. After \
-         that it can be read while covered. Retrying without showing it gives the same error.",
+        "Have the window shown in front for about a second, then take a new snapshot. After \
+         that it can be read while covered. Reading it again without showing it gives the same \
+         error.",
     )
-    .with_details(serde_json::json!({ "kind": "page_not_drawn", "complete": false }))
+    .with_details(serde_json::json!({ "kind": PAGE_NOT_DRAWN, "complete": false }))
     .with_disposition(crate::DeliverySemantics::not_delivered())
 }
 
@@ -142,4 +156,4 @@ mod tests;
 
 #[cfg(test)]
 #[path = "hidden_page_tests.rs"]
-mod hidden_page_tests;
+pub(crate) mod hidden_page_tests;

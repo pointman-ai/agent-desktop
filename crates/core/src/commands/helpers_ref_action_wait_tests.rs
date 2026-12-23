@@ -3,8 +3,8 @@ use super::*;
 use crate::AdapterError;
 use crate::adapter::{ActionOps, InputOps, NativeHandle, ObservationOps, SystemOps, WindowFilter};
 use crate::context::WaitSelector;
-use crate::refs::RefMap;
-use crate::refs::refs_test_support::HomeGuard;
+use crate::refs::{RefMap, refs_test_support::HomeGuard};
+use crate::tree::renderer_accessibility::hidden_page_tests::not_published;
 use crate::{AccessibilityNode, WindowInfo};
 use crate::{actions::action::Action, actions::action_result::ActionResult};
 use std::sync::{
@@ -20,6 +20,7 @@ impl Drop for LeaseGuard {
     }
 }
 
+#[derive(Default)]
 struct ScopedWaitAdapter {
     request: Mutex<Option<ActionRequest>>,
     polled_app: Mutex<Option<String>>,
@@ -28,19 +29,12 @@ struct ScopedWaitAdapter {
     dispatches: AtomicU32,
     uncertain: bool,
     closes_window: bool,
+    hides_page: bool,
 }
 
 impl ScopedWaitAdapter {
     fn new() -> Self {
-        Self {
-            request: Mutex::new(None),
-            polled_app: Mutex::new(None),
-            lease_held: Arc::new(AtomicBool::new(false)),
-            lease_free_polls: AtomicU32::new(0),
-            dispatches: AtomicU32::new(0),
-            uncertain: false,
-            closes_window: false,
-        }
+        Self::default()
     }
 }
 
@@ -75,6 +69,9 @@ impl ObservationOps for ScopedWaitAdapter {
         }
         if post_action {
             self.lease_free_polls.fetch_add(1, Ordering::SeqCst);
+            if self.hides_page {
+                return Err(not_published(true));
+            }
         }
         crate::adapter::observed_tree(
             &root,
@@ -178,6 +175,14 @@ impl SystemOps for ScopedWaitAdapter {
             crate::ProcessIdentity::new(crate::ProcessId::new(1), "test-instance")
         );
         Ok(crate::system::process_state::ProcessState::Running)
+    }
+
+    fn activate_renderer_accessibility(
+        &self,
+        _process: crate::ProcessIdentity,
+        _lease: &crate::InteractionLease,
+    ) -> Result<(), AdapterError> {
+        Ok(())
     }
 
     fn acquire_interaction_lease(
