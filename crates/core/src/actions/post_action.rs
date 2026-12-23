@@ -6,6 +6,7 @@ use crate::{
     Action, ActionRequest, ActionResult, AdapterError, DeliverySemantics, ErrorCode,
     InteractionLease, LiveElement, NativeHandle, PlatformAdapter,
 };
+use std::time::Duration;
 
 /// Settles the disposition of an error from `execute_action` that carries
 /// none. An adapter that refuses an action as unsupported or invalid decides
@@ -38,7 +39,7 @@ pub fn execute_verified_action(
 ) -> Result<ActionResult, AdapterError> {
     let (result, pending, _) = execute_verified_deferred(adapter, handle, request, lease, false)?;
     Ok(match pending {
-        Some(pending) => pending.settle(adapter, handle, lease.deadline(), result),
+        Some(pending) => pending.settle(adapter, handle, lease.deadline(), result, Duration::ZERO),
         None => result,
     })
 }
