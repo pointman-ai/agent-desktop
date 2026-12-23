@@ -148,8 +148,8 @@ ROWS = (
     # system surfaces
     row("center-open", ("open-system-surface", "--surface", "notification-center"), headless=PD, then=CENTER,
         data={"tree": has(name="Notification Center", role="heading")}, platforms=("darwin",)),
-    row("center-close", ("press", "escape"), headless=PD, then=CENTER, data={"code": WNF},  # right after center-open
-        platforms=("darwin",)),
+    row("center-close", ("press", "escape"), headless=PD, then=CENTER, data={"code": WNF},
+        setup=("do open-system-surface --headed --surface notification-center",), disturbs=True, platforms=("darwin",)),
     row("system-item-refused", ("find", "--surface", "menu-bar-extras", "--name", "Clock"),
         then=("click", "{found}"), data={"code": PD, "disposition": {"delivery": "not_delivered"}},
         platforms=("darwin",)),
