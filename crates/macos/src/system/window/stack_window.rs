@@ -14,6 +14,7 @@ pub(crate) struct StackWindow {
     pub(crate) bounds: Rect,
     pub(crate) visible: bool,
     pub(crate) alpha: f64,
+    pub(crate) layer: i64,
 }
 
 impl StackWindow {
@@ -32,6 +33,7 @@ impl StackWindow {
             bounds,
             visible: bool_field(dictionary, "kCGWindowIsOnscreen")?,
             alpha: int_or_float_field(dictionary, "kCGWindowAlpha").unwrap_or(1.0),
+            layer: required_int_field(dictionary, "kCGWindowLayer")?,
         }))
     }
 

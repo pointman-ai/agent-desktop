@@ -4,6 +4,7 @@ pub(crate) mod application_windows;
 pub(crate) mod ax_element;
 pub(crate) mod build_context;
 pub(crate) mod child_labels;
+pub(crate) mod covered_page;
 pub(crate) mod element_bounds;
 pub(crate) mod element_dedupe;
 pub(crate) mod element_name;
