@@ -95,6 +95,7 @@ class Gallery:
         push = self.add(column, "push", self.button("push"))
         push.get_accessible().set_description("pushes once")
         self.context = Gtk.Menu()
+        self.context.connect("hide", lambda *_: self.open_surfaces.pop("menu", None))
         self.context.add(self.item("menu ok"))
         self.context.show_all()
         def popup(event):
@@ -264,6 +265,7 @@ class Gallery:
         button = self.button(f"{name} ok")
         if name == "popover":
             surface = Gtk.Popover(relative_to=self.widgets["link"], child=button)
+            surface.connect("closed", lambda *_: self.dismiss("popover"))
             button.show()
             surface.popup()
             return surface.destroy
