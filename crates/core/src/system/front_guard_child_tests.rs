@@ -178,7 +178,7 @@ fn an_intrusion_while_the_post_release_reads_run_is_given_back_when_it_is_seen()
     drop(lease);
     *desk.kids.lock().unwrap() = vec![300];
     let mut reads_done = None;
-    let ((), resolution) = pending.unwrap().run_around(&*desk, || {
+    let ((), resolution) = pending.unwrap().run_around(&*desk, None, || {
         std::thread::sleep(Duration::from_millis(120));
         *desk.now.lock().unwrap() = front("child", &["user", "child"]);
         std::thread::sleep(Duration::from_millis(500));
@@ -207,7 +207,7 @@ fn the_watch_around_post_release_work_adds_no_time_when_the_work_outlasts_the_se
         .unwrap();
     drop(lease);
     let mut work_done = None;
-    let (_, resolution) = pending.unwrap().run_around(&desk, || {
+    let (_, resolution) = pending.unwrap().run_around(&desk, None, || {
         std::thread::sleep(Duration::from_millis(550));
         work_done = Some(Instant::now());
     });

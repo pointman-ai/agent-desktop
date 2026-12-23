@@ -25,6 +25,7 @@ pub(crate) fn execute_with_auto_wait(
         &landing.handle,
         landing.deadline,
         landing.result,
+        context.context.later_watch(),
     );
     crate::ref_action::finish_artifacts(
         RefActionContext::new(context, landing.deadline),

@@ -16,6 +16,7 @@ pub mod front_view;
 pub mod front_window;
 pub(crate) mod image_buffer;
 pub(crate) mod image_format;
+pub mod later_watch;
 pub(crate) mod launch_arrival;
 pub(crate) mod launch_facts;
 pub(crate) mod launch_guidance;

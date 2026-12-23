@@ -1,5 +1,6 @@
 use crate::actions::witnessed_action::PendingWitness;
 use crate::system::front_pending::FrontPending;
+use crate::system::later_watch::LaterWatch;
 use crate::{
     ActionRequest, ActionResult, AdapterError, Deadline, InteractionLease, NativeHandle,
     PlatformAdapter, ProcessIdentity,
@@ -24,6 +25,7 @@ impl PostRelease {
         landed_on: &NativeHandle,
         deadline: Deadline,
         result: ActionResult,
+        later: Option<&LaterWatch>,
     ) -> ActionResult {
         let surfaces_of = self.surfaces_of;
         let witness = self.witness;
@@ -41,7 +43,7 @@ impl PostRelease {
         let Some(front) = self.front else {
             return work();
         };
-        let (mut result, resolution) = front.run_around(adapter, work);
+        let (mut result, resolution) = front.run_around(adapter, later, work);
         resolution.outcome.note_in(&mut result.details);
         if let Some(reason) = resolution.pending_reason {
             crate::FrontOutcome::note_watch_in(reason, &mut result.details);

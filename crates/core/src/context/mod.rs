@@ -1,7 +1,7 @@
 use crate::{
-    AdapterError, AppError, CursorOverlayConfig, SignalBaseline, actions::action::Action,
-    actions::action_request::ActionRequest, actions::interaction_policy::InteractionPolicy,
-    session, trace::TraceConfig,
+    AdapterError, AppError, CursorOverlayConfig, LaterWatch, SignalBaseline,
+    actions::action::Action, actions::action_request::ActionRequest,
+    actions::interaction_policy::InteractionPolicy, session, trace::TraceConfig,
 };
 use serde_json::{Value, json};
 use std::cell::Cell;
@@ -136,6 +136,16 @@ impl CommandContext {
     ) -> Self {
         self.options.event_baseline = baseline;
         self
+    }
+
+    /// Leaves the end of an action's front watch in `later`, for after the answer.
+    pub fn with_later_watch(mut self, later: Option<LaterWatch>) -> Self {
+        self.options.later_watch = later;
+        self
+    }
+
+    pub(crate) fn later_watch(&self) -> Option<&LaterWatch> {
+        self.options.later_watch.as_ref()
     }
 
     pub fn cursor_overlay(&self) -> &CursorOverlayConfig {

@@ -41,6 +41,8 @@ pub(crate) struct FrontWatch {
     pub settle: Duration,
     /// Whether the watch goes on after the closure returns, beside the work
     /// the caller owes once it has released the lease (see [`FrontPending`]).
+    /// The settle then runs there, so no other agent waits for it. A command
+    /// that failed leaves no such work, and settles under the lease.
     pub after_release: bool,
 }
 
@@ -177,6 +179,7 @@ impl Drop for SignalOnDrop<'_> {
 /// A command that never marks it settles from its return.
 pub(crate) struct DispatchMark {
     at: OnceLock<Instant>,
+    failed: OnceLock<()>,
     shared: Arc<FrontShared>,
 }
 
@@ -190,12 +193,18 @@ impl DispatchMark {
     fn of(shared: Arc<FrontShared>) -> Self {
         Self {
             at: OnceLock::new(),
+            failed: OnceLock::new(),
             shared,
         }
     }
 
     pub(crate) fn dispatched(&self) {
         let _ = self.at.set(Instant::now());
+    }
+
+    /// The command failed, so nobody runs the rest of the watch for it.
+    pub(crate) fn failed(&self) {
+        let _ = self.failed.set(());
     }
 
     /// The process the command turned out to act on, known once it returns: a
@@ -212,6 +221,15 @@ impl DispatchMark {
 struct Ends<'a> {
     mark: &'a DispatchMark,
     returned: &'a OnceLock<Instant>,
+}
+
+/// How long the watch goes on under the lease once the command has returned.
+fn held_settle(watch: &FrontWatch, mark: &DispatchMark) -> Duration {
+    if watch.after_release && mark.failed.get().is_none() {
+        Duration::ZERO
+    } else {
+        watch.settle
+    }
 }
 
 impl Ends<'_> {
@@ -234,7 +252,7 @@ fn keep_watching(
 ) -> (FrontGuardState, FrontGuardMachine) {
     let mut listed_for = None;
     loop {
-        let end = ends.at(watch.settle);
+        let end = ends.at(held_settle(watch, ends.mark));
         let settled = end.is_some_and(|end| Instant::now() >= end);
         let sighting = if settled {
             Sighting::Settled
@@ -314,3 +332,7 @@ mod child_tests;
 #[cfg(test)]
 #[path = "front_guard_unfocused_tests.rs"]
 mod unfocused_tests;
+
+#[cfg(test)]
+#[path = "later_watch_tests.rs"]
+mod later_tests;

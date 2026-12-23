@@ -41,7 +41,7 @@ pub fn execute_verified_action(
     lease: &InteractionLease,
 ) -> Result<ActionResult, AdapterError> {
     let deadline = lease.deadline();
-    let (result, pending, _front) = execute_verified_deferred(adapter, handle, request, lease)?;
+    let (result, pending, _front) = execute_watched(adapter, handle, request, lease, false)?;
     Ok(match pending {
         Some(pending) => pending.settle(adapter, handle, deadline, result),
         None => result,
@@ -56,6 +56,18 @@ pub(crate) fn execute_verified_deferred(
     handle: &NativeHandle,
     request: ActionRequest,
     lease: &InteractionLease,
+) -> Result<(ActionResult, Option<PendingWitness>, Option<FrontPending>), AdapterError> {
+    execute_watched(adapter, handle, request, lease, true)
+}
+
+/// `after_release` says whether the caller finishes the front watch once it
+/// has released the lease. One that does not has it end under the lease.
+fn execute_watched(
+    adapter: &dyn PlatformAdapter,
+    handle: &NativeHandle,
+    request: ActionRequest,
+    lease: &InteractionLease,
+    after_release: bool,
 ) -> Result<(ActionResult, Option<PendingWitness>, Option<FrontPending>), AdapterError> {
     if !request.action.can_open_window() {
         let (result, pending) =
@@ -74,9 +86,15 @@ pub(crate) fn execute_verified_deferred(
         crate::system::front_guard::FrontWatch {
             target,
             settle: ACTION_SETTLE,
-            after_release: true,
+            after_release,
         },
-        |mark| run_verified_action(adapter, handle, request, lease, mark),
+        |mark| {
+            let ran = run_verified_action(adapter, handle, request, lease, mark);
+            if ran.0.is_err() {
+                mark.failed();
+            }
+            ran
+        },
     )?;
     let (result, pending) = result;
     let mut result = result.map_err(|mut error| {
