@@ -8,6 +8,7 @@ fn record(number: i64, pid: i32, bounds: Rect, visible: bool) -> StackWindow {
         bounds,
         visible,
         alpha: 1.0,
+        layer: 0,
     }
 }
 

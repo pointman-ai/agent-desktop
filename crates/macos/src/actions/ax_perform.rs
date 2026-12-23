@@ -56,6 +56,7 @@ mod imp {
                         || before.settled_change(el, deadline),
                         |ids| settle_status_item(el, Some(ids), deadline),
                     ),
+                    None => before.published_change(el, deadline),
                     observed => observed,
                 };
                 Ok(DeliveryOutcome::Delivered(

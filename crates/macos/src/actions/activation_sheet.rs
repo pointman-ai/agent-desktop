@@ -137,6 +137,21 @@ impl ActivationState {
             |slice| self.changed_now(element, slice),
         )
     }
+
+    /// The change a covered web page publishes only once it is asked. The page
+    /// is asked before every read, because the first time can come before it
+    /// has handled the action. Costs no wait for any other target.
+    pub(crate) fn published_change(
+        &self,
+        element: &AXElement,
+        deadline: Deadline,
+    ) -> Option<DeliveryObservation> {
+        let page = crate::tree::covered_page::CoveredPage::of(element, deadline)?;
+        activation_effect::settled_within(self.witness.is_some(), deadline, |slice| {
+            page.publish(slice);
+            self.changed_now(element, slice)
+        })
+    }
 }
 
 #[cfg(test)]
