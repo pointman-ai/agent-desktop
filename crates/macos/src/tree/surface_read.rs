@@ -31,7 +31,11 @@ fn elements_with_reader(
             accessibility_sys::kAXErrorInvalidUIElement,
         ));
     }
-    if !read.complete || read.truncated() {
+    let on_screen_only = matches!(
+        read.source_indices,
+        super::query::child_source::ChildIndices::OnScreen(_)
+    );
+    if !read.complete || (read.truncated() && !on_screen_only) {
         return Err(AdapterError::new(
             ErrorCode::AppUnresponsive,
             format!("Accessibility surface read was incomplete for {attribute}"),

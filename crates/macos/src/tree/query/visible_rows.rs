@@ -5,9 +5,17 @@
 //! The columns of a browser, such as Finder's column view, are read the same
 //! way. Each one lists a whole parent folder, and reading them all can use up
 //! the deadline before the last column, the folder that is open.
+//!
+//! Once a list is known to be long, a read that fails gives a partial answer:
+//! reading the whole list instead would make the application build every row.
 
 use super::{
     child_read::ChildRead, child_read_budget::ChildReadBudget, child_source::ChildIndices,
+};
+#[cfg(any(target_os = "macos", test))]
+use super::{
+    child_source_availability::ChildSourceAvailability::Unavailable,
+    long_list::{LongList, SHORT_LIST, Shown, shown, unread},
 };
 use crate::tree::AXElement;
 use agent_desktop_core::Deadline;
@@ -34,13 +42,28 @@ pub(crate) fn window_offset(
         .then_some(first)
 }
 
-/// Index in `all` where `shown` starts, when it is a shorter unbroken run of it.
-pub(crate) fn run_start<T>(shown: &[T], all: &[T], same: impl Fn(&T, &T) -> bool) -> Option<usize> {
-    let first = shown.first()?;
-    let start = all.iter().position(|item| same(item, first))?;
-    let run = all.get(start..start.checked_add(shown.len())?)?;
-    (shown.len() < all.len() && run.iter().zip(shown).all(|(item, seen)| same(item, seen)))
-        .then_some(start)
+/// Index of the first of `shown` items on screen in a column of `total`, found
+/// by halving: reading every item makes the application build every one.
+/// `above` says whether the item at an index lies above the screen's first.
+/// `None` when all are on screen or an item can't be read.
+pub(crate) fn run_start(
+    shown: usize,
+    total: usize,
+    mut above: impl FnMut(usize) -> Option<bool>,
+) -> Option<usize> {
+    let mut end = total
+        .checked_sub(shown)
+        .filter(|&end| shown > 0 && end > 0)?;
+    let mut start = 0;
+    while start < end {
+        let middle = start + (end - start) / 2;
+        if above(middle)? {
+            start = middle + 1;
+        } else {
+            end = middle;
+        }
+    }
+    Some(start)
 }
 
 /// The source index each shown element maps to, including a located header.
@@ -76,132 +99,150 @@ pub(crate) fn read(
     enabled: bool,
     deadline: Deadline,
 ) -> Option<ChildRead> {
-    use super::child_source_availability::ChildSourceAvailability::Available;
-    if enabled && budget.max_elements > 0 && role == Some("AXList") {
-        return read_browser_column(element, budget, deadline);
-    }
-    if !enabled || budget.max_elements == 0 || !role.is_some_and(|r| ROW_CONTAINERS.contains(&r)) {
+    if !enabled || budget.max_elements == 0 {
         return None;
     }
-    let mut shown =
-        super::child_read::read_attribute_children(element, "AXVisibleRows", budget, deadline);
-    if shown.source_availability != Available || !shown.complete || shown.truncated() {
-        return None;
+    let list = super::long_list::NativeList::new(element, role, budget, deadline);
+    match role? {
+        "AXList" => column(&list),
+        role if ROW_CONTAINERS.contains(&role) => rows(&list, budget.max_elements),
+        _ => None,
     }
-    let count_only = ChildReadBudget {
-        max_elements: 0,
-        boundary: false,
-    };
-    let rows = super::child_read::read_attribute_children(element, "AXRows", count_only, deadline);
-    if rows.source_availability != Available || !rows.complete {
-        return None;
-    }
-    let children =
-        super::child_read::read_attribute_children(element, "AXChildren", count_only, deadline);
-    if children.source_availability != Available || !children.complete {
-        return None;
-    }
-    let index = |row: Option<&AXElement>| {
-        let value = crate::tree::properties::grid_position::read_count(row?, "AXIndex", deadline)?;
-        usize::try_from(value).ok()
-    };
-    let (first, last) = (
-        index(shown.elements.first())?,
-        index(shown.elements.last())?,
-    );
-    let start = window_offset(first, last, shown.elements.len(), rows.total_count)?;
-    let shown_first = shown.elements.first()?;
-    let shown_rows = shown.elements.len();
-    let total_count = children.total_count.max(rows.total_count);
-    let header = crate::tree::properties::attributes::copy_element_attr_result(
-        element, "AXHeader", deadline,
-    )
-    .ok()?;
-    let child_at = |index: usize| {
-        let mut elements = super::child_read::read_child_at(element, role, index, deadline)
-            .elements
-            .into_iter();
-        elements.next().filter(|_| elements.next().is_none())
-    };
-    let same = |index: usize, target: &AXElement| {
-        index < children.total_count
-            && child_at(index).is_some_and(|found| crate::tree::same_element(&found, target))
-    };
-    let (row_start, slot) = if same(start, shown_first) {
-        let after = header.as_ref().and_then(|header| {
-            [children.total_count.checked_sub(1), Some(rows.total_count)]
-                .into_iter()
-                .flatten()
-                .find(|&candidate| candidate > last && same(candidate, header))
-                .map(HeaderSlot::AfterRows)
-        });
-        (start, after)
-    } else if let (Some(header_el), Some(next)) = (header.as_ref(), start.checked_add(1))
-        && same(0, header_el)
-        && same(next, shown_first)
+}
+
+/// The rows on screen of a long table or outline. `None` when it may be read
+/// whole: it is short, shows every row, or cannot say which rows it shows.
+#[cfg(any(target_os = "macos", test))]
+fn rows(list: &impl LongList, max_elements: usize) -> Option<ChildRead> {
+    let children = list.count("AXChildren");
+    if children.source_availability == Unavailable
+        || (children.complete && children.total_count <= SHORT_LIST)
     {
-        (next, Some(HeaderSlot::BeforeRows))
-    } else {
         return None;
+    }
+    let (child_count, mut status) = (children.total_count, children.status);
+    if !children.complete {
+        return Some(unread(child_count, status));
+    }
+    let rows = list.count("AXRows");
+    if rows.source_availability == Unavailable && !list.has("AXRows") {
+        return None;
+    }
+    let row_count = rows.total_count;
+    let total = child_count.max(row_count);
+    status.merge(rows.status);
+    if !rows.complete {
+        return Some(unread(total, status));
+    }
+    let mut read = match shown(list, "AXVisibleRows") {
+        Shown::Unsupported => return None,
+        Shown::Failed(failed) => {
+            status.merge(failed);
+            return Some(unread(total, status));
+        }
+        Shown::Items(read) if read.total_count >= row_count => return None,
+        Shown::Items(read) => read,
     };
-    match (header, slot) {
-        (Some(header), Some(slot))
-            if shown_rows < budget.max_elements && shown_rows + 1 < total_count =>
-        {
+    status.merge(std::mem::take(&mut read.status));
+    let same = |index: usize, target: &AXElement| {
+        index < child_count
+            && list
+                .child_at(index)
+                .is_some_and(|found| crate::tree::same_element(&found, target))
+    };
+    let header = list.header();
+    status.attempts += 2;
+    let shown_rows = read.elements.len();
+    let placed = read.elements.first().zip(read.elements.last());
+    let placed = placed.and_then(|(first, last)| {
+        let start = window_offset(
+            list.index_of(first)?,
+            list.index_of(last)?,
+            shown_rows,
+            row_count,
+        )?;
+        let header = header.as_ref().ok().and_then(Option::as_ref);
+        if same(start, first) {
+            let after = header.and_then(|header| {
+                [child_count.checked_sub(1), Some(row_count)]
+                    .into_iter()
+                    .flatten()
+                    .find(|&candidate| candidate >= start + shown_rows && same(candidate, header))
+                    .map(HeaderSlot::AfterRows)
+            });
+            return Some((start, start, after));
+        }
+        let next = start + 1;
+        (same(0, header?) && same(next, first)).then_some((
+            start,
+            next,
+            Some(HeaderSlot::BeforeRows),
+        ))
+    });
+    let Some((start, row_start, slot)) = placed else {
+        return Some(unread(total, status));
+    };
+    read.complete = header.is_ok();
+    match (header.ok().flatten(), slot) {
+        (Some(header), Some(slot)) if shown_rows < max_elements && shown_rows + 1 < total => {
             match slot {
-                HeaderSlot::BeforeRows => shown.elements.insert(0, header),
-                HeaderSlot::AfterRows(_) => shown.elements.push(header),
+                HeaderSlot::BeforeRows => read.elements.insert(0, header),
+                HeaderSlot::AfterRows(_) => read.elements.push(header),
             }
-            shown.source_indices = child_indices(start, shown_rows, Some(slot));
+            read.source_indices = child_indices(start, shown_rows, Some(slot));
         }
-        _ => shown.source_indices = ChildIndices::Contiguous(row_start),
+        _ => read.source_indices = ChildIndices::Contiguous(row_start),
     }
-    shown.total_count = total_count;
-    shown.status.attempts += rows.status.attempts + children.status.attempts + 2;
-    Some(shown)
+    read.total_count = total;
+    read.status = status;
+    Some(read)
 }
 
-#[cfg(target_os = "macos")]
-fn read_browser_column(
-    element: &AXElement,
-    budget: ChildReadBudget,
-    deadline: Deadline,
-) -> Option<ChildRead> {
-    use super::child_source_availability::ChildSourceAvailability::Available;
-    if !is_browser_column(element, deadline) {
+/// The items on screen of a long browser column. `None` when the list is not
+/// one, is short, or shows every item.
+#[cfg(any(target_os = "macos", test))]
+fn column(list: &impl LongList) -> Option<ChildRead> {
+    let all = list.count("AXChildren");
+    if all.source_availability == Unavailable
+        || (all.complete && all.total_count <= SHORT_LIST)
+        || list.is_browser_column() == Some(false)
+    {
         return None;
     }
-    let read = |attribute| {
-        let read = super::child_read::read_attribute_children(element, attribute, budget, deadline);
-        (read.source_availability == Available && read.complete && !read.truncated())
-            .then_some(read)
-    };
-    let mut shown = read("AXVisibleChildren")?;
-    let all = read("AXChildren")?;
-    let start = run_start(&shown.elements, &all.elements, crate::tree::same_element)?;
-    shown.source_indices = ChildIndices::Contiguous(start);
-    shown.total_count = all.total_count;
-    shown.status.attempts += all.status.attempts;
-    Some(shown)
-}
-
-/// Whether an element is a list in the scroll areas of an `AXBrowser`.
-#[cfg(target_os = "macos")]
-pub(crate) fn is_browser_column(list: &AXElement, deadline: Deadline) -> bool {
-    use crate::tree::properties::attributes::copy_element_attr_result;
-    let mut current = copy_element_attr_result(list, "AXParent", deadline);
-    for _ in 0..3 {
-        let Ok(Some(parent)) = current else {
-            return false;
-        };
-        match crate::tree::surface_read::string(&parent, "AXRole", deadline) {
-            Ok(Some(role)) if role == "AXBrowser" => return true,
-            Ok(Some(role)) if role == "AXScrollArea" => {}
-            _ => return false,
-        }
-        current = copy_element_attr_result(&parent, "AXParent", deadline);
+    let (total, mut status) = (all.total_count, all.status);
+    if !all.complete {
+        return Some(unread(total, status));
     }
-    false
+    let mut read = match shown(list, "AXVisibleChildren") {
+        Shown::Unsupported => return None,
+        Shown::Failed(failed) => {
+            status.merge(failed);
+            return Some(unread(total, status));
+        }
+        Shown::Items(read) if read.total_count >= total => return None,
+        Shown::Items(read) => read,
+    };
+    status.merge(std::mem::take(&mut read.status));
+    let ends = read.elements.first().zip(read.elements.last());
+    let start = ends.and_then(|(first, last)| {
+        let first_top = list.top_of(first)?;
+        let start = run_start(read.elements.len(), total, |index| {
+            status.attempts += 1;
+            Some(list.top_of(&list.child_at(index)?)? < first_top)
+        })?;
+        let end = start + read.elements.len() - 1;
+        status.attempts += 2;
+        (crate::tree::same_element(&list.child_at(start)?, first)
+            && crate::tree::same_element(&list.child_at(end)?, last))
+        .then_some(start)
+    });
+    let Some(start) = start else {
+        return Some(unread(total, status));
+    };
+    read.source_indices = ChildIndices::Contiguous(start);
+    read.total_count = total;
+    read.status = status;
+    Some(read)
 }
 
 #[cfg(not(target_os = "macos"))]

@@ -107,9 +107,10 @@ pub(super) fn popover_in_window(
             {
                 return Ok((true, Vec::new()));
             }
+            let role = surface_read::string(element, "AXRole", deadline)?;
             Ok((
                 false,
-                surface_read::elements(element, "AXChildren", deadline)?,
+                super::on_screen::children(element, role.as_deref(), deadline)?,
             ))
         },
     )

@@ -47,7 +47,7 @@ mod imp {
             candidates,
             attribute == "AXSelectedRows",
             attribute == "AXSelectedChildren"
-                && crate::tree::query::visible_rows::is_browser_column(container, deadline),
+                && crate::tree::query::long_list::is_browser_column(container, deadline),
             |candidate| reads(candidate, "AXRole", "AXRow", deadline),
             |candidate| is_section(candidate, deadline),
         )
