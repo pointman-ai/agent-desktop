@@ -15,6 +15,7 @@ Global flags work before or after the command name, so `agent-desktop --headed c
     <tr><th>Flag</th><th>Default</th><th>Meaning</th></tr>
   </thead>
   <tbody>
+    <tr><td><code>--answer-first</code></td><td>off</td><td>Answer as soon as an action is done. A headless action that can open a window is normally watched for 250 ms more, or longer while a process it started has shown no window, so a window that takes the user's focus is put back before the answer. With this flag the output closes at the answer and the process goes on watching after it, so read to the end of the output instead of waiting for the process to exit. A focus given back after the answer is not in it. Use it when you look at the window next anyway.</td></tr>
     <tr><td><code>--headed</code></td><td>off</td><td>Prefer physical delivery for natural input commands and allow focus and cursor side effects. The default is strict headless semantic delivery. See <a href="/desktop/guides/headed-mode">Headed mode</a>.</td></tr>
     <tr><td><code>--session ID</code></td><td>none</td><td>Select the snapshot namespace and trace. Overrides <code>AGENT_DESKTOP_SESSION</code>. See <a href="/desktop/sessions">Sessions</a>.</td></tr>
     <tr><td><code>--agent-id ID</code></td><td>none</td><td>Subagent id within the session. Overrides <code>AGENT_DESKTOP_AGENT_ID</code>. Required for desktop actions in a multi-agent session.</td></tr>

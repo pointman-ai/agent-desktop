@@ -160,6 +160,7 @@ pub use system::front_view::FrontView;
 pub use system::front_window::FrontWindow;
 pub use system::image_buffer::{ImageBuffer, MAX_PNG_INPUT_BYTES, parse_png_dimensions};
 pub use system::image_format::ImageFormat;
+pub use system::later_watch::LaterWatch;
 pub use system::launch_arrival::LaunchArrival;
 pub use system::launch_facts::LaunchFacts;
 pub use system::launch_guidance::LaunchGuidance;

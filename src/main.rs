@@ -115,10 +115,13 @@ fn run() -> ExitCode {
     if let Err(error) = cli_args::stdin::resolve_stdin_text(&mut cmd, std::io::stdin().lock()) {
         return finish(cmd_name, Err(error));
     }
-    finish(
+    let later = cli.interaction.later.clone();
+    let code = finish(
         cmd_name,
         cli_args::stdin::redact_result(execute(cli, cmd), stdin),
-    )
+    );
+    dispatch::answer_first::finish(&later, &build_adapter());
+    code
 }
 
 /// The parsed command tree: every `Commands` variant plus `mcp`, which serves them.
@@ -200,6 +203,9 @@ fn execute_with_deadline(
             let context = CommandContext::new(session_id, cli.trace, cli.trace_strict)
                 .map_err(pre_dispatch_error)?
                 .with_headed(cli.interaction.headed)
+                .with_later_watch(
+                    (cli.interaction.answer_first).then(|| cli.interaction.later.clone()),
+                )
                 .with_wait_selector(wait_selector.clone());
             let agent_id = cli
                 .identity
