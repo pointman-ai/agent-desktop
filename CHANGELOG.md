@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.4.1-pointman.2](https://github.com/pointman-ai/agent-desktop/compare/v1.4.1-pointman.1...v1.4.1-pointman.2) (2026-12-23)
+
+### New Features
+
+* **An answer before the focus watch ends** (macOS and Linux): with `--answer-first`, a headless action that can open a window writes its answer as soon as the action's effect shows, or after 250 ms if none does, then finishes the focus watch. A focus given back after that is not in the answer. ([#5](https://github.com/pointman-ai/agent-desktop/pull/5), [#9](https://github.com/pointman-ai/agent-desktop/pull/9))
+
+### Improvements
+
+* **Shorter lease:** the focus watch after a successful action no longer holds the interaction lease, so another agent's action doesn't wait for it. ([#5](https://github.com/pointman-ai/agent-desktop/pull/5))
+
+### Bug Fixes
+
+* **Covered web pages** (macOS): a web page whose window is fully covered, such as VS Code's or an Electron app's, is asked for its latest state before it is read. It could read one action behind, so a click seemed to take effect only when the next one arrived. ([#6](https://github.com/pointman-ai/agent-desktop/pull/6))
+
 ## [1.4.1-pointman.1](https://github.com/pointman-ai/agent-desktop/releases/tag/v1.4.1-pointman.1) (2026-12-23)
 
 The first release of this fork: upstream's 1.4.1 with the changes below. It is published on GitHub only, not on npm.
