@@ -13,6 +13,11 @@ pub struct RefScope {
     /// and the last is unique in the whole window.
     #[serde(default, skip_serializing_if = "crate::ScopeChain::is_empty")]
     pub chain: crate::ScopeChain,
+    /// The row an element with an element token was captured in, when that row is named: one
+    /// identity, or none. An app that reuses its rows keeps the element and its token while
+    /// the row comes to hold something else, which only the row's own name shows.
+    #[serde(default, skip_serializing_if = "crate::ScopeChain::is_empty")]
+    pub row: crate::ScopeChain,
 }
 
 fn is_false(value: &bool) -> bool {

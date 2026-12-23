@@ -181,6 +181,7 @@ fn ref_snapshot(pid: u32) -> String {
             path_is_absolute: false,
             path: smallvec::SmallVec::new(),
             chain: Default::default(),
+            row: Default::default(),
         },
     });
     store.save_new_snapshot(&refmap).unwrap()

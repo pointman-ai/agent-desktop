@@ -143,6 +143,7 @@ pub(crate) struct ScopeInterner {
     pub(crate) identities: HashMap<usize, Option<Arc<RefEntryIdentity>>>,
     pub(crate) identified: HashMap<usize, Option<ScopeChain>>,
     pub(crate) scope_chains: HashMap<usize, Option<ScopeChain>>,
+    pub(crate) rows: HashMap<usize, ScopeChain>,
     pub(crate) used_bytes: usize,
 }
 

@@ -6,6 +6,9 @@ use smallvec::SmallVec;
 #[path = "ref_tree_index.rs"]
 mod ref_tree_index;
 
+#[path = "ref_capture_row.rs"]
+mod ref_capture_row;
+
 use ref_tree_index::TreeIndex;
 
 use crate::{
@@ -15,7 +18,7 @@ use crate::{
         LocatorEvidence, LocatorField, ObservationSource, ObservedTree, materialize_ref_entry,
     },
     refs::ref_full_predicate::{DESCRIPTION, FullPredicate, NAME, NATIVE_ID},
-    refs::ref_identity::stable_name,
+    refs::ref_identity::{element_token, stable_name},
     refs::ref_live_predicate::LivePredicate,
     refs::scope_chain::{MAX_SCOPE_CHAIN_DEPTH, ScopeInterner},
     tree::accname::non_blank,
@@ -226,6 +229,9 @@ impl<'a> CaptureProof<'a> {
     /// built from node `index`, whether it is proven and the scope chain that
     /// proves it when its own proof is not unique in the window.
     pub(crate) fn prove_node(&self, entry: &mut RefEntry, index: usize) {
+        if element_token(entry).is_some() {
+            entry.scope.row = self.row_of(index);
+        }
         entry.identity.proof = self.proof_of_node(entry, index);
         if entry.identity.proof.is_unique() {
             return;

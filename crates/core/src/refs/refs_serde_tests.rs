@@ -38,6 +38,7 @@ fn minimal_entry(role: &str) -> RefEntry {
             path_is_absolute: false,
             path: smallvec::SmallVec::new(),
             chain: Default::default(),
+            row: Default::default(),
         },
     }
 }
@@ -217,6 +218,7 @@ fn ref_entry_full_roundtrip_preserves_all_fields() {
             path_is_absolute: true,
             path: smallvec::SmallVec::from_slice(&[2, 0, 1]),
             chain: Default::default(),
+            row: Default::default(),
         },
     };
     let json = serde_json::to_string(&original).unwrap();

@@ -13,9 +13,11 @@ The first release of this fork: upstream's 1.4.1 with the changes below. It is p
 ### New Features
 
 * **A cursor that actions don't wait for** (macOS): `cursor-overlay enable --no-wait` shows the cursor travelling to each target while the action goes ahead. ([#1](https://github.com/pointman-ai/agent-desktop/pull/1))
+* **A cursor that folds into a dot** (macOS): `cursor-overlay enable --dot-dash` folds the cursor into a dot that darts straight to its target and opens as the arrow again, in 300 ms over any distance. ([#4](https://github.com/pointman-ai/agent-desktop/pull/4))
 
 ### Bug Fixes
 
+* **Cursor drawing** (macOS): a busy machine no longer stretches a move, and a click's ripple stays where the click was when the next move starts. ([#4](https://github.com/pointman-ai/agent-desktop/pull/4))
 * **Reused rows** (macOS and Linux GTK apps): a ref taken in a named row, cell, or group used as a row is `STALE_REF`, with `details.reason: row_changed`, once the app has put something else in it. It used to act on the new row. ([#2](https://github.com/pointman-ai/agent-desktop/pull/2))
 
 ## [1.4.1](https://github.com/vercel-labs/agent-desktop/compare/v1.4.0...v1.4.1) (2026-12-09)

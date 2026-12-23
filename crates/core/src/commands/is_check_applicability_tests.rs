@@ -39,6 +39,7 @@ fn action_availability_makes_toggle_and_expand_applicable() {
             path_is_absolute: false,
             path: smallvec::SmallVec::new(),
             chain: Default::default(),
+            row: Default::default(),
         },
     });
     let adapter = LiveStateAdapter {

@@ -64,6 +64,7 @@ pub(crate) fn ref_entry_from_node(
             path_is_absolute: false,
             path: smallvec::SmallVec::from_slice(path),
             chain: Default::default(),
+            row: Default::default(),
         },
     }
 }

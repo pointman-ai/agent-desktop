@@ -50,7 +50,7 @@ pub(crate) fn resolve_pinned_ref(
     deadline.ensure_remaining()?;
     if crate::refs::ref_identity::element_token(entry).is_some() {
         let handle = adapter.resolve_element_strict(entry, deadline)?;
-        crate::actionability::live::verify_grid_cell_handle(adapter, entry, &handle, deadline)?;
+        crate::actionability::live::verify_reused_slot(adapter, entry, &handle, deadline)?;
         return Ok(handle);
     }
     crate::refs::resolve_saved_ref::resolve_saved_ref(adapter, entry, deadline, lease)

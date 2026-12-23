@@ -362,6 +362,7 @@ fn source_entry() -> RefEntry {
             path_is_absolute: false,
             path: RefPath::from_slice(&[3]),
             chain: Default::default(),
+            row: Default::default(),
         },
     }
 }
