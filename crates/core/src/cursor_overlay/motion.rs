@@ -1,12 +1,14 @@
+use super::dot_dash::{self, DOT_DASH_MS};
 use super::hand_path::HandPath;
 use super::path_shape::PathShape;
-use super::{CursorMotionProfile, CursorPose};
+use super::{CURSOR_SAME_POINT, CursorMotionProfile, CursorPose};
 use crate::Point;
 
 const RIPPLE_MS: u64 = 300;
 
 pub struct CursorMotion {
     path: HandPath,
+    dot_dash: Option<(Point, Point)>,
     duration_ms: u64,
     dwell_ms: u64,
     click: bool,
@@ -34,14 +36,21 @@ impl CursorMotion {
             fallback = CursorMotionProfile::default();
             &fallback
         };
+        let far = (destination.x - start.x).hypot(destination.y - start.y) > CURSOR_SAME_POINT;
+        let dot_dash = (profile.dot_dash() && far).then(|| (start.clone(), destination.clone()));
         let path = HandPath::shaped(
             start,
             destination,
             &PathShape::from_profile(profile, move_index),
         );
-        let duration_ms = path.duration_ms(profile.travel_ms());
+        let duration_ms = if dot_dash.is_some() {
+            DOT_DASH_MS
+        } else {
+            path.duration_ms(profile.travel_ms())
+        };
         Self {
             path,
+            dot_dash,
             duration_ms,
             dwell_ms: profile.dwell_ms(),
             click: false,
@@ -84,14 +93,20 @@ impl CursorMotion {
     }
 
     pub fn pose(&self, elapsed_ms: u64) -> CursorPose {
+        if let Some((start, destination)) = &self.dot_dash
+            && elapsed_ms < self.duration_ms
+        {
+            let t = elapsed_ms as f64 / self.duration_ms as f64;
+            return dot_dash::pose(start, destination, t);
+        }
         let point = self.sample(elapsed_ms.min(self.duration_ms));
         let settled = self.settled_ms();
         if !self.plays_ripple() || elapsed_ms <= settled {
             return CursorPose::still(point);
         }
         CursorPose {
-            point,
             ripple: ((elapsed_ms - settled) as f64 / RIPPLE_MS as f64).clamp(0.0, 1.0),
+            ..CursorPose::still(point)
         }
     }
 

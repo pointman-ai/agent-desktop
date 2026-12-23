@@ -2,6 +2,7 @@ mod caret_follow;
 mod config;
 mod control;
 mod cursor_hold;
+mod dot_dash;
 mod hand_path;
 mod image;
 mod images;

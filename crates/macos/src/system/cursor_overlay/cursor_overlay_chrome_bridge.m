@@ -77,6 +77,8 @@ void ADFreezeLayer(CALayer *layer) {
         @"position" : NSNull.null,
         @"bounds" : NSNull.null,
         @"hidden" : NSNull.null,
+        @"lineWidth" : NSNull.null,
+        @"shadowPath" : NSNull.null,
     };
 }
 
@@ -131,6 +133,48 @@ static CAShapeLayer *ADRing(CGFloat radius, BOOL filled) {
     }
     ADFreezeLayer(layer);
     return layer;
+}
+
+/// The dot the cursor folds into while it dashes, drawn on the arrow's tip.
+CAShapeLayer *ADDotLayer(CGPoint position) {
+    CAShapeLayer *dot = [CAShapeLayer layer];
+    dot.position = position;
+    dot.shadowColor = NSColor.blackColor.CGColor;
+    dot.shadowOpacity = 0.32;
+    dot.shadowRadius = 5.0;
+    dot.shadowOffset = CGSizeMake(2.5, -3.0);
+    dot.hidden = YES;
+    ADFreezeLayer(dot);
+    return dot;
+}
+
+void ADDotTint(CAShapeLayer *dot) {
+    dot.fillColor = ADColor(ADStyle()->fill, 1.0);
+    dot.strokeColor = ADColor(ADStyle()->rim, 1.0);
+}
+
+/// Draws the arrow at `arrow` of its size and the dot at `dotSize`, stretched by `pull`
+/// along `angle`, which runs clockwise while the layer's own angles run the other way. The
+/// dot's path is what stretches and turns, so its shadow keeps falling where the arrow's does.
+/// A custom cursor image hides the arrow and has no dot.
+void ADPointerShape(CALayer *pointer, CAShapeLayer *dot, double arrow, double dotSize, double pull,
+                    double angle) {
+    double size = ADStyle()->size;
+    pointer.opacity = arrow > 0.02 ? 1.0 : 0.0;
+    pointer.transform = CATransform3DMakeScale(size * arrow, size * arrow, 1.0);
+    dot.hidden = pointer.hidden || dotSize <= 0.02;
+    if (dot.hidden) {
+        return;
+    }
+    double radius = 8.0 * size * dotSize;
+    CGAffineTransform along = CGAffineTransformScale(CGAffineTransformMakeRotation(-angle),
+                                                     1.0 + pull, 1.0 - pull * 0.3);
+    CGPathRef shape = CGPathCreateWithEllipseInRect(
+        CGRectMake(-radius, -radius, radius * 2.0, radius * 2.0), &along);
+    dot.path = shape;
+    dot.shadowPath = shape;
+    CGPathRelease(shape);
+    dot.lineWidth = 1.5 * size * dotSize;
 }
 
 NSWindow *ADRippleWindow(void) {

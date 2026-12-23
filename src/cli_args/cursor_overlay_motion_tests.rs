@@ -55,6 +55,17 @@ fn omitted_motion_flags_keep_the_default_profile() {
 }
 
 #[test]
+fn dot_dash_is_a_motion_of_its_own() {
+    let harness = parse(&["--dot-dash", "--no-wait", "--dwell-ms", "40"]).unwrap();
+    let config = harness.enable.to_core().unwrap();
+    assert!(config.motion().dot_dash() && config.motion().no_wait());
+    let error = parse(&["--dot-dash", "--bow", "1"])
+        .err()
+        .expect("conflict");
+    assert_eq!(error.exit_code(), 2);
+}
+
+#[test]
 fn malformed_travel_ranges_are_parse_errors() {
     for value in [
         "200",
