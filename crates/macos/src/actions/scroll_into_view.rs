@@ -1,6 +1,6 @@
 #[cfg(target_os = "macos")]
 mod imp {
-    use crate::tree::AXElement;
+    use crate::tree::{AXElement, covered_page::CoveredPage};
     use agent_desktop_core::{
         AdapterError, Deadline, DeliveryObservation, DeliveryOutcome, DeliverySemantics, Direction,
         ErrorCode, InteractionPolicy, Rect,
@@ -8,6 +8,8 @@ mod imp {
     use std::time::{Duration, Instant};
 
     pub(super) const MAX_ANCESTOR_SCROLLS: usize = 10;
+    const SCROLL_SETTLE: Duration = Duration::from_millis(800);
+    const SCROLL_POLL: Duration = Duration::from_millis(20);
 
     pub fn scroll_into_view_impl(
         element: &AXElement,
@@ -189,10 +191,36 @@ mod imp {
         )? {
             return Ok(DeliveryOutcome::NotDelivered);
         }
-        let local_end = Instant::now() + Duration::from_millis(800);
+        let mut page = None;
+        let seen = seen_within(
+            SCROLL_SETTLE,
+            deadline,
+            || visible_through_ancestors(element, deadline),
+            || {
+                if let Some(page) = page.get_or_insert_with(|| CoveredPage::of(element, deadline)) {
+                    page.publish(deadline);
+                }
+            },
+        )?;
+        if seen {
+            return Ok(DeliveryOutcome::Delivered(DeliveryObservation::Verified));
+        }
+        settled_scroll_outcome(before, element_bounds(element, deadline))
+    }
+
+    /// Whether the target shows before `budget` runs out. A covered web page
+    /// keeps the positions from before the scroll until it is asked, so `ask`
+    /// runs after every read that doesn't show the target.
+    pub(super) fn seen_within(
+        budget: Duration,
+        deadline: Deadline,
+        mut visible: impl FnMut() -> Result<bool, AdapterError>,
+        mut ask: impl FnMut(),
+    ) -> Result<bool, AdapterError> {
+        let local_end = Instant::now() + budget;
         loop {
-            if visible_through_ancestors(element, deadline).map_err(after_delivery)? {
-                return Ok(DeliveryOutcome::Delivered(DeliveryObservation::Verified));
+            if visible().map_err(after_delivery)? {
+                return Ok(true);
             }
             if deadline.is_expired() {
                 return Err(after_delivery(deadline.timeout_error().with_details(
@@ -201,13 +229,14 @@ mod imp {
                     }),
                 )));
             }
-            if std::time::Instant::now() >= local_end {
-                return settled_scroll_outcome(before, element_bounds(element, deadline));
+            if Instant::now() >= local_end {
+                return Ok(false);
             }
+            ask();
             let pause = deadline
-                .remaining_slice(Duration::from_millis(20))
+                .remaining_slice(SCROLL_POLL)
                 .map_err(after_delivery)?;
-            std::thread::sleep(pause.min(Duration::from_millis(20)));
+            std::thread::sleep(pause.min(SCROLL_POLL));
         }
     }
 

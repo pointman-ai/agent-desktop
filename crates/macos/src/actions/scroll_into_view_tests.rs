@@ -127,3 +127,37 @@ fn the_last_scroll_is_always_followed_by_a_visibility_check() {
         .count();
     assert_eq!(scrolls, super::imp::MAX_ANCESTOR_SCROLLS);
 }
+
+#[test]
+fn a_page_that_shows_its_scroll_only_once_asked_is_seen() {
+    let asked = std::cell::Cell::new(false);
+    let seen = super::imp::seen_within(
+        std::time::Duration::from_millis(200),
+        agent_desktop_core::Deadline::after(5_000).unwrap(),
+        || Ok(asked.get()),
+        || asked.set(true),
+    );
+    assert!(seen.unwrap());
+}
+
+#[test]
+fn a_target_that_never_shows_is_not_seen() {
+    let seen = super::imp::seen_within(
+        std::time::Duration::from_millis(60),
+        agent_desktop_core::Deadline::after(5_000).unwrap(),
+        || Ok(false),
+        || {},
+    );
+    assert!(!seen.unwrap());
+}
+
+#[test]
+fn a_target_in_view_at_once_asks_nothing() {
+    let seen = super::imp::seen_within(
+        std::time::Duration::from_millis(60),
+        agent_desktop_core::Deadline::after(5_000).unwrap(),
+        || Ok(true),
+        || panic!("asked a page that already shows its target"),
+    );
+    assert!(seen.unwrap());
+}
