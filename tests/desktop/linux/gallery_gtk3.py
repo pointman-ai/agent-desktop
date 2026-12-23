@@ -221,6 +221,7 @@ class Gallery:
             self.late.set_visible(value == "shown")
         elif control == "late":
             self.late.set_sensitive({"enabled": True, "disabled": False}[value])
+            return done()
         elif control == "window" and value == "front":
             self.win.present()
         else:
