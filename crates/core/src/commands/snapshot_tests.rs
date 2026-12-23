@@ -372,6 +372,7 @@ fn an_unproven_capture_is_flagged_in_the_payload() {
         complete: true,
         nodes_observed: 1,
         identity_unproven: None,
+        page_may_be_missing: false,
     };
     let proven = format_snapshot_fields(&result, None, None).unwrap();
     assert!(proven.get("identity_unproven").is_none());

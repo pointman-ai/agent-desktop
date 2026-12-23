@@ -12,6 +12,7 @@ mod node_evidence;
 pub(crate) mod node_read;
 pub(crate) mod node_read_context;
 pub(crate) mod read_error;
+mod renderer_state;
 mod traversal;
 pub(crate) mod visible_rows;
 
@@ -88,45 +89,25 @@ fn observe_tree_once(
     deadline: Deadline,
 ) -> Result<ObservedTree, AdapterError> {
     let resolved = resolve_root(root, request, deadline)?;
+    let window = resolved.element.clone();
     let (tree, renderer_ready, native_content, stats) =
         traversal::LocatorTraversal::new(request, resolved.context, deadline)
             .build(resolved.element, resolved.source)?;
     tracing::debug!(?stats, "tree: native observation completed");
-    let looked_deep_enough = observation_reached_tree_end(&stats, request);
-    if renderer_ready || (resolved.activation_eligible && tree.is_complete()) {
-        if let Some(instance) = resolved.process_instance.as_deref() {
-            if crate::tree::renderer_probe::activation_required(
-                resolved.pid,
-                instance,
-                crate::tree::renderer_evidence::RendererEvidence {
-                    web_surface: renderer_ready,
-                    absence_proven: tree.is_complete() && looked_deep_enough,
-                    native_content,
-                },
-                deadline,
-            )? {
-                return Err(renderer_activation_required(resolved.pid, stats));
-            }
-        }
-    }
-    Ok(tree)
-}
-
-fn renderer_activation_required(pid: i32, stats: agent_desktop_core::LocatorStats) -> AdapterError {
-    let mut error = AdapterError::renderer_accessibility_activation_required(
-        "The application requires accessibility activation before its surface is ready",
-    );
-    if let Some(details) = error
-        .details
-        .as_mut()
-        .and_then(serde_json::Value::as_object_mut)
-    {
-        details.insert("pid".into(), json!(pid));
-        details.insert("complete".into(), json!(true));
-        details.insert("renderer_ready".into(), json!(false));
-        details.insert("query_stats".into(), json!(stats));
-    }
-    error
+    renderer_state::settle(
+        tree,
+        renderer_state::Walk {
+            window,
+            pid: resolved.pid,
+            process_instance: resolved.process_instance.as_deref(),
+            activation_eligible: resolved.activation_eligible,
+            reached_end: observation_reached_tree_end(&stats, request),
+            web_surface: renderer_ready,
+            native_content,
+            stats,
+        },
+        deadline,
+    )
 }
 
 fn resolve_root(

@@ -13,6 +13,11 @@ use crate::{
 const INITIAL_ACTIVATION_RETRY: std::time::Duration = std::time::Duration::from_millis(25);
 pub const MAX_ACTIVATION_RETRY: std::time::Duration = std::time::Duration::from_millis(400);
 
+/// How long a page in a window out of sight gets to publish once accessibility
+/// is on. It publishes with a frame and draws none there, so waiting longer
+/// changes nothing; this covers a window that went out of sight just now.
+const HIDDEN_PAGE_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
+
 /// Observes through the adapter, settling a renderer that has not published
 /// its accessibility tree yet. `lease` is the interaction lease the caller
 /// already holds, if any: activation reuses it rather than queueing behind the
@@ -24,17 +29,27 @@ pub(crate) fn observe_tree(
     lease: Option<&crate::InteractionLease>,
 ) -> Result<ObservedTree, AppError> {
     let mut request = request.clone();
-    let mut activated = false;
+    let mut activated: Option<std::time::Instant> = None;
     let mut retry_delay = INITIAL_ACTIVATION_RETRY;
     loop {
         match adapter.observe_tree(root, &request) {
             Ok(tree) => return Ok(tree),
             Err(error) if error.requires_renderer_accessibility_activation() => {
-                if !activated {
-                    request.deadline = activate(adapter, root, request.deadline, lease)?;
-                    activated = true;
+                let since = match activated {
+                    Some(since) => since,
+                    None => {
+                        request.deadline = activate(adapter, root, request.deadline, lease)?;
+                        *activated.insert(crate::wait::deadline::now())
+                    }
+                };
+                let mut remaining = request.deadline.remaining();
+                if reports_hidden_page(&error) {
+                    let waited = crate::wait::deadline::now().saturating_duration_since(since);
+                    if waited >= HIDDEN_PAGE_WAIT {
+                        return Err(page_not_drawn().into());
+                    }
+                    remaining = remaining.min(HIDDEN_PAGE_WAIT.saturating_sub(waited));
                 }
-                let remaining = request.deadline.remaining();
                 if remaining.is_zero() {
                     return Err(request.deadline.timeout_error().into());
                 }
@@ -44,6 +59,32 @@ pub(crate) fn observe_tree(
             Err(error) => return Err(AppError::Adapter(error)),
         }
     }
+}
+
+/// The adapter's word that the page it waits for is in a window out of sight.
+pub const PAGE_HIDDEN: &str = "page_hidden";
+
+fn reports_hidden_page(error: &crate::AdapterError) -> bool {
+    error
+        .details
+        .as_ref()
+        .is_some_and(|details| details[PAGE_HIDDEN] == true)
+}
+
+/// Accessibility was turned on first, so that the page publishes as soon as the
+/// window shows.
+fn page_not_drawn() -> crate::AdapterError {
+    crate::AdapterError::new(
+        crate::ErrorCode::ActionFailed,
+        "The window's page can't be read: the window is covered or off screen, and its page \
+         hasn't been drawn since accessibility was turned on. Nothing was done",
+    )
+    .with_suggestion(
+        "Have the window shown in front for about a second, then run the command again. After \
+         that it can be read while covered. Retrying without showing it gives the same error.",
+    )
+    .with_details(serde_json::json!({ "kind": "page_not_drawn", "complete": false }))
+    .with_disposition(crate::DeliverySemantics::not_delivered())
 }
 
 fn activate(
@@ -98,3 +139,7 @@ fn root_process(root: ObservationRoot<'_>) -> Result<crate::ProcessIdentity, App
 #[cfg(test)]
 #[path = "renderer_accessibility_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "hidden_page_tests.rs"]
+mod hidden_page_tests;

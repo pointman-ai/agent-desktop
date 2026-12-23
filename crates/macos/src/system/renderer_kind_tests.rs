@@ -111,3 +111,24 @@ fn unrelated_or_partial_framework_names_are_not_recognized() {
         "electron framework.framework"
     ));
 }
+
+#[test]
+fn a_browser_is_known_by_the_renderer_helper_in_its_own_framework() {
+    let bundle = FixtureBundle::new();
+    bundle.add_framework(
+        "Any Browser Framework.framework/Versions/1.2/Helpers/Any Browser Helper (Renderer).app",
+    );
+
+    assert!(browser_framework_in_bundle(&bundle.root));
+    assert!(!chromium_marker_in_bundle(&bundle.root));
+}
+
+#[test]
+fn a_framework_without_its_renderer_helper_is_not_a_browsers() {
+    let bundle = FixtureBundle::new();
+    bundle.add_framework("Vendor Framework.framework/Versions/1.2/Helpers");
+    bundle.add_framework("Sparkle.framework/Versions/1.2/Helpers/Sparkle Helper (Renderer).app");
+
+    assert!(!browser_framework_in_bundle(&bundle.root));
+    assert!(!browser_framework_in_bundle(Path::new("/nonexistent")));
+}

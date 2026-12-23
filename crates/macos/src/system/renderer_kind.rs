@@ -20,6 +20,41 @@ pub(crate) fn detect_chromium(pid: i32) -> Option<RendererKind> {
     chromium_marker_in_bundle(&bundle_root).then_some(RendererKind::Chromium)
 }
 
+/// Whether the application draws web pages with Chromium: the frameworks above,
+/// or a browser, which carries its own as `<Name> Framework.framework`.
+#[cfg(target_os = "macos")]
+pub(crate) fn draws_chromium_pages(pid: i32) -> bool {
+    executable_path(pid)
+        .as_deref()
+        .and_then(bundle_root_from_executable)
+        .is_some_and(|root| chromium_marker_in_bundle(&root) || browser_framework_in_bundle(&root))
+}
+
+/// A browser's own framework holds the renderer's helper application,
+/// `<Name> Helper (Renderer).app`, whatever the browser is called.
+fn browser_framework_in_bundle(bundle_root: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(bundle_root.join("Contents/Frameworks")) else {
+        return false;
+    };
+    entries.filter_map(Result::ok).any(|entry| {
+        entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.strip_suffix(" Framework.framework"))
+            .is_some_and(|name| holds_renderer_helper(&entry.path(), name))
+    })
+}
+
+/// Not every browser links `Versions/Current`, so each version is looked in.
+fn holds_renderer_helper(framework: &Path, name: &str) -> bool {
+    let helper = format!("{name} Helper (Renderer).app");
+    std::fs::read_dir(framework.join("Versions")).is_ok_and(|versions| {
+        versions
+            .filter_map(Result::ok)
+            .any(|version| version.path().join("Helpers").join(&helper).is_dir())
+    })
+}
+
 /// Scans `Contents/Frameworks` under `bundle_root` for a Chromium marker
 /// framework. Isolated from `detect_chromium` so the scan can be tested
 /// directly against a fixture bundle instead of a live process.
