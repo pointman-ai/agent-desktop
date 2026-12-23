@@ -15,7 +15,7 @@ pub(crate) mod read_error;
 mod traversal;
 pub(crate) mod visible_rows;
 
-use crate::tree::AXElement;
+use crate::tree::{AXElement, covered_page};
 use agent_desktop_core::{
     AdapterError, Deadline, ErrorCode, ObservationRequest, ObservationRoot, ObservationSource,
     ObservedTree, SnapshotSurface,
@@ -88,7 +88,6 @@ fn observe_tree_once(
     deadline: Deadline,
 ) -> Result<ObservedTree, AdapterError> {
     let resolved = resolve_root(root, request, deadline)?;
-    crate::tree::covered_page::refresh(&resolved.element, deadline);
     let (tree, renderer_ready, native_content, stats) =
         traversal::LocatorTraversal::new(request, resolved.context, deadline)
             .build(resolved.element, resolved.source)?;
@@ -203,7 +202,7 @@ fn resolve_root(
                         request.deadline,
                     )?);
             Ok(ResolvedRoot {
-                element,
+                element: covered_page::refreshed(element, deadline),
                 source,
                 context,
                 pid,
@@ -280,7 +279,7 @@ fn resolve_window_surface(
         _ => return Err(AdapterError::not_supported("snapshot surface")),
     };
     crate::tree::locator_deadline::remaining(deadline)?;
-    Ok(element)
+    Ok(covered_page::refreshed(element, deadline))
 }
 
 #[cfg(test)]

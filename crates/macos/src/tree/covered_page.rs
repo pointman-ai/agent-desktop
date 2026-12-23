@@ -54,12 +54,13 @@ mod imp {
         }
     }
 
-    /// Brings a covered page's tree up to date before it is read. Finding the
+    /// `element` with its tree up to date, ready to be read. Finding a covered
     /// page already asked it to publish, so only the wait is left.
-    pub(crate) fn refresh(element: &AXElement, deadline: Deadline) {
-        if CoveredPage::of(element, deadline).is_some() {
+    pub(crate) fn refreshed(element: AXElement, deadline: Deadline) -> AXElement {
+        if CoveredPage::of(&element, deadline).is_some() {
             std::thread::sleep(deadline.remaining().min(PUBLISH_WAIT));
         }
+        element
     }
 
     fn window_of(element: &AXElement, deadline: Deadline) -> Option<AXElement> {
@@ -119,7 +120,7 @@ mod imp {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) use imp::{CoveredPage, refresh};
+pub(crate) use imp::{CoveredPage, refreshed};
 
 use crate::system::window::{cg_window_listing::DOCK_WINDOW_LEVEL, stack_window::StackWindow};
 
