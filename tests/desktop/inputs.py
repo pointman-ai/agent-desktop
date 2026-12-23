@@ -32,11 +32,11 @@ def click(name, value, *flags, **more):
 def paste(name, key, platforms):  # the app itself reads what the tool put on the clipboard
     setup = (*FIELD, "set window front", "do wait 300", "do clipboard-set --headed 'from the tool'")
     return row(name, ("press", key, "--app", "{app}"), "field", "value", "from the tool", setup=setup,
-               platforms=platforms, headless=ROUTE, headed=ROUTE)
+               platforms=platforms, headless=ROUTE, headed=ROUTE, disturbs=True)
 
 
 def stored(name, argv, data, setup=EMPTY, then=("clipboard-get",), **more):
-    return row(name, argv, then=then, data=data, setup=setup, headless=PD, headed=NO_PORTAL, **more)
+    return row(name, argv, then=then, data=data, setup=setup, headless=PD, headed=NO_PORTAL, disturbs=True, **more)
 
 
 def drag(name, *flags, control="target", event="drop", value=None, **more):
@@ -117,7 +117,7 @@ ROWS = (
           setup=() if WAYLAND else (
               "set field copied here", *FIELD, "set window front", "do wait 300", *EMPTY,
               *(f"do press {mod}+{key} --app {{app}} --headed" for key in "ac"), "do wait 300"),
-          headless=NO_PORTAL, headed=NO_PORTAL, platforms=on)
+          headless=NO_PORTAL, headed=NO_PORTAL, platforms=on, disturbs=True)
       for mod, on in (("cmd", MAC), ("ctrl", OTHERS))),
     stored("clip-stdin", ("clipboard-set", "--stdin"), {"text": TEXT}, stdin=TEXT),
     stored("clip-image", ("clipboard-set", "--image", "{png}"), {"type": "image"},
