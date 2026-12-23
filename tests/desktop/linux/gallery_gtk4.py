@@ -233,14 +233,13 @@ class Gallery:
         GLib.timeout_add(milliseconds, lambda: work() and False)
 
     def set(self, control, value, done):
-        if control == "late" and value not in ("shown", "hidden"):
-            self.late.set_sensitive({"enabled": True, "disabled": False}[value])
+        if control == "late":
+            apply = self.late.set_visible if value in ("shown", "hidden") else self.late.set_sensitive
+            apply({"shown": True, "hidden": False, "enabled": True, "disabled": False}[value])
             return done()
         self.hush()
         if control == "focus":
             self.widgets[value].grab_focus()
-        elif control == "late":
-            self.late.set_visible(value == "shown")
         elif control == "window" and value == "front":
             self.win.present()
         elif control == "items":
