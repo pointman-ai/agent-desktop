@@ -2,20 +2,37 @@
 //! something on screen, and opening the rows that are not makes the
 //! application build each of them.
 
-use super::{AXElement, surface_inventory::ANCHOR_CHILD_LIMIT, surface_read};
-use agent_desktop_core::{AdapterError, Deadline};
+use super::{
+    AXElement,
+    query::{
+        child_read::ChildRead,
+        child_source_availability::ChildSourceAvailability::Unavailable,
+        long_list::{LongList, NativeList, SHORT_LIST, Shown, shown},
+    },
+    surface_read,
+};
+use agent_desktop_core::{AdapterError, Deadline, ErrorCode};
 
 /// Reads the children of `element`. A long table or outline gives its rows on
 /// screen and what it lists after its rows, where a menu or popover of its own
-/// sits. A long column of a browser gives its items on screen.
+/// sits. A long column of a browser gives its items on screen. When those can't
+/// be read the search is incomplete: the whole list is never read instead.
 pub(super) fn children(
     element: &AXElement,
     role: Option<&str>,
     deadline: Deadline,
 ) -> Result<Vec<AXElement>, AdapterError> {
+    let list = NativeList {
+        element,
+        role,
+        budget: agent_desktop_core::ObservationBudget::default()
+            .max_children_per_node
+            .into(),
+        deadline,
+    };
     let shown = match role {
-        Some("AXTable" | "AXOutline") => rows_and_tail(element, deadline),
-        Some("AXList") => column_items(element, deadline),
+        Some("AXTable" | "AXOutline") => rows_and_tail(&list)?,
+        Some("AXList") => column_items(&list)?,
         _ => None,
     };
     match shown {
@@ -24,31 +41,80 @@ pub(super) fn children(
     }
 }
 
-fn rows_and_tail(table: &AXElement, deadline: Deadline) -> Option<Vec<AXElement>> {
-    let rows = count(table, "AXRows", deadline)?;
-    if rows <= ANCHOR_CHILD_LIMIT {
-        return None;
+/// `None` when the table may be read whole.
+fn rows_and_tail(table: &impl LongList) -> Result<Option<Vec<AXElement>>, AdapterError> {
+    let Some(children) = long_count(table, "AXChildren")? else {
+        return Ok(None);
+    };
+    let rows = table.count("AXRows");
+    if rows.source_availability == Unavailable && !table.has("AXRows") {
+        return Ok(None);
     }
-    let mut shown = surface_read::elements(table, "AXVisibleRows", deadline).ok()?;
-    if shown.is_empty() || shown.len() >= rows {
-        return None;
+    if !rows.complete {
+        return Err(unread(&rows));
     }
-    for index in tail(rows, count(table, "AXChildren", deadline)?)? {
-        shown
-            .extend(super::query::child_read::read_child_at(table, None, index, deadline).elements);
+    let rows = rows.total_count;
+    let mut items = match shown(table, "AXVisibleRows") {
+        Shown::Unsupported => return Ok(None),
+        Shown::Failed(status) => return Err(unread_after(&status)),
+        Shown::Items(read) if read.elements.len() >= rows => return Ok(None),
+        Shown::Items(read) => read.elements,
+    };
+    let tail = tail(rows, children).ok_or_else(|| incomplete(false))?;
+    for index in tail {
+        items.push(table.child_at(index).ok_or_else(|| incomplete(true))?);
     }
-    Some(shown)
+    Ok(Some(items))
 }
 
-fn column_items(list: &AXElement, deadline: Deadline) -> Option<Vec<AXElement>> {
-    if count(list, "AXChildren", deadline)? <= ANCHOR_CHILD_LIMIT
-        || !super::query::visible_rows::is_browser_column(list, deadline)
-    {
-        return None;
+/// `None` when the list is not a long column of a browser.
+fn column_items(list: &impl LongList) -> Result<Option<Vec<AXElement>>, AdapterError> {
+    if list.is_browser_column() == Some(false) || long_count(list, "AXChildren")?.is_none() {
+        return Ok(None);
     }
-    surface_read::elements(list, "AXVisibleChildren", deadline)
-        .ok()
-        .filter(|shown| !shown.is_empty())
+    match shown(list, "AXVisibleChildren") {
+        Shown::Unsupported => Ok(None),
+        Shown::Failed(status) => Err(unread_after(&status)),
+        Shown::Items(read) => Ok(Some(read.elements)),
+    }
+}
+
+/// The size of a long list, or `None` when it is short or has no such attribute.
+fn long_count(list: &impl LongList, attribute: &str) -> Result<Option<usize>, AdapterError> {
+    let read = list.count(attribute);
+    if read.source_availability == Unavailable {
+        return Ok(None);
+    }
+    if !read.complete {
+        return Err(unread(&read));
+    }
+    Ok((read.total_count > SHORT_LIST).then_some(read.total_count))
+}
+
+fn unread(read: &ChildRead) -> AdapterError {
+    unread_after(&read.status)
+}
+
+fn unread_after(status: &super::query::child_read_status::ChildReadStatus) -> AdapterError {
+    if status.api_disabled {
+        return surface_read::map_error("AXChildren", accessibility_sys::kAXErrorAPIDisabled);
+    }
+    if status.invalid_element {
+        return surface_read::map_error("AXChildren", accessibility_sys::kAXErrorInvalidUIElement);
+    }
+    incomplete(status.count_changed || status.health.cannot_complete > 0)
+}
+
+fn incomplete(retryable: bool) -> AdapterError {
+    AdapterError::new(
+        ErrorCode::AppUnresponsive,
+        "The items on screen of a long list could not be read",
+    )
+    .with_details(serde_json::json!({
+        "kind": "surface_array_incomplete",
+        "complete": false,
+        "retryable": retryable,
+    }))
 }
 
 /// The indices of what a table lists after its rows: columns, a header, a menu.
@@ -58,20 +124,6 @@ fn tail(rows: usize, children: usize) -> Option<std::ops::Range<usize>> {
     (children.checked_sub(rows)? <= MAX_TAIL).then_some(rows..children)
 }
 
-fn count(element: &AXElement, attribute: &str, deadline: Deadline) -> Option<usize> {
-    let read = super::query::child_read::read_attribute_children(element, attribute, 0, deadline);
-    read.complete.then_some(read.total_count)
-}
-
 #[cfg(test)]
-mod tests {
-    use super::tail;
-
-    #[test]
-    fn what_a_table_lists_after_its_rows_is_read() {
-        assert_eq!(tail(4_659, 4_661), Some(4_659..4_661));
-        assert_eq!(tail(20, 20), Some(20..20));
-        assert_eq!(tail(20, 5), None, "children are not the rows");
-        assert_eq!(tail(20, 4_659), None, "too many to read one by one");
-    }
-}
+#[path = "on_screen_tests.rs"]
+mod tests;

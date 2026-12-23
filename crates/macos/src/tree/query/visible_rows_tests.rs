@@ -1,4 +1,5 @@
-use super::{HeaderSlot, child_indices, run_start, window_offset};
+use super::{HeaderSlot, child_indices, column, rows, run_start, window_offset};
+use crate::tree::query::long_list::fake::{FIRST, FakeList, SHOWN, TOTAL, failing};
 
 #[test]
 fn only_an_unbroken_run_inside_the_table_has_an_offset() {
@@ -58,4 +59,81 @@ fn a_column_without_a_hidden_or_a_readable_item_has_no_start() {
     assert_eq!(run_start(3, 3, |_| Some(false)), None, "all shown");
     assert_eq!(run_start(0, 3, |_| Some(false)), None, "none shown");
     assert_eq!(run_start(1, 3, |_| None), None, "an unreadable item");
+}
+
+fn assert_never_whole(list: &FakeList) {
+    assert!(list.whole_reads.borrow().is_empty(), "{}", list.fails);
+    assert!(
+        list.built.get() <= 16,
+        "{}: {} items built",
+        list.fails,
+        list.built.get()
+    );
+}
+
+#[test]
+fn a_long_table_gives_its_rows_on_screen() {
+    let list = failing("nothing");
+    let read = rows(&list, 4_096).unwrap();
+
+    assert!(read.complete && read.truncated());
+    assert_eq!((read.elements.len(), read.total_count), (SHOWN, TOTAL));
+    assert_eq!(read.source_indices.index_of(0), FIRST);
+    assert_never_whole(&list);
+}
+
+#[test]
+fn a_long_table_is_never_read_whole_after_a_failed_read() {
+    for fails in [
+        "count AXChildren",
+        "count AXRows",
+        "AXVisibleRows",
+        "no AXVisibleRows",
+        "index",
+        "child_at",
+        "header",
+    ] {
+        let list = failing(fails);
+        let read = rows(&list, 4_096).unwrap_or_else(|| panic!("{fails}: reads every row"));
+
+        assert!(!read.complete, "{fails}");
+        assert_never_whole(&list);
+    }
+}
+
+#[test]
+fn a_long_column_is_never_read_whole_after_a_failed_read() {
+    for fails in [
+        "count AXChildren",
+        "AXVisibleChildren",
+        "no AXVisibleChildren",
+        "top",
+        "child_at",
+    ] {
+        let list = failing(fails);
+        let read = column(&list).unwrap_or_else(|| panic!("{fails}: reads every item"));
+
+        assert!(!read.complete, "{fails}");
+        assert_never_whole(&list);
+    }
+    for fine in ["nothing", "column"] {
+        let list = failing(fine);
+        let read = column(&list).unwrap();
+
+        assert!(read.complete, "{fine}");
+        assert_eq!(read.source_indices.index_of(0), FIRST);
+        assert_never_whole(&list);
+    }
+}
+
+#[test]
+fn a_list_is_read_whole_only_when_short_or_without_the_attribute() {
+    let short = FakeList {
+        total: 16,
+        ..failing("AXVisibleRows")
+    };
+    assert!(rows(&short, 4_096).is_none());
+    assert!(column(&short).is_none());
+    assert!(rows(&failing("without AXVisibleRows"), 4_096).is_none());
+    assert!(column(&failing("without AXVisibleChildren")).is_none());
 }

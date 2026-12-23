@@ -145,6 +145,12 @@ mod imp {
             return ChildRead::failed(status);
         }
         status.attempts += 1;
+        let list = super::super::long_list::NativeList {
+            element,
+            role,
+            budget,
+            deadline,
+        };
         let count = match child_count(element, attribute, count_deadline) {
             Ok(count) => count,
             Err(error) if is_absent_for_read(attribute, role, error) => {
@@ -152,6 +158,13 @@ mod imp {
             }
             Err(error) => {
                 telemetry::record(&mut status, attribute, "initial_count", error, None);
+                if attribute == "AXChildren"
+                    && !status.invalid_element
+                    && !status.api_disabled
+                    && super::super::lazy_section::may_be_section(&list)
+                {
+                    return ChildRead::failed(status);
+                }
                 return read_without_count(
                     element,
                     (attribute, role),
@@ -162,7 +175,7 @@ mod imp {
             }
         };
         if let Some(mut shown) =
-            super::super::lazy_section::read(element, attribute, (count, max_elements), deadline)
+            super::super::lazy_section::read(&list, attribute, (count, max_elements))
         {
             shown.status.merge(status);
             return shown;

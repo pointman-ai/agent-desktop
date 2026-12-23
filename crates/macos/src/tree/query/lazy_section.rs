@@ -9,13 +9,9 @@
 #[cfg(any(target_os = "macos", test))]
 const SECTION_SUBROLE: &str = "AXSectionList";
 
-/// A section this small is read whole: few enough items to build at worst.
-#[cfg(any(target_os = "macos", test))]
-const WHOLE_SECTION_LIMIT: usize = 16;
-
 #[cfg(any(target_os = "macos", test))]
 fn may_be_lazy(attribute: &str, count: usize, max_elements: usize) -> bool {
-    attribute == "AXChildren" && max_elements > 0 && count > WHOLE_SECTION_LIMIT
+    attribute == "AXChildren" && max_elements > 0 && count > super::long_list::SHORT_LIST
 }
 
 /// The leading items whose index is known, with those indices. Indices that do
@@ -36,39 +32,31 @@ fn addressed<T>(shown: Vec<(T, Option<usize>)>, count: usize) -> (Vec<T>, Vec<us
     (elements, indices, all)
 }
 
-/// Reads the items on screen when `element` is a long section. `None` leaves
-/// the normal read to the caller.
-#[cfg(target_os = "macos")]
+/// Reads the items on screen when `list` is a long section. `None` leaves the
+/// normal read to the caller, so it is only for what is known not to be one.
+#[cfg(any(target_os = "macos", test))]
 pub(super) fn read(
-    element: &crate::tree::AXElement,
+    list: &impl super::long_list::LongList,
     attribute: &str,
     (count, max_elements): (usize, usize),
-    deadline: agent_desktop_core::Deadline,
 ) -> Option<super::child_read::ChildRead> {
-    use super::{child_read::ChildRead, child_source::ChildIndices};
+    use super::{child_read::ChildRead, child_source::ChildIndices, long_list};
 
-    if !may_be_lazy(attribute, count, max_elements)
-        || crate::tree::surface_read::string(element, "AXSubrole", deadline)
-            .ok()?
-            .as_deref()
-            != Some(SECTION_SUBROLE)
-    {
+    if !may_be_lazy(attribute, count, max_elements) || !may_be_section(list) {
         return None;
     }
-    let shown = super::child_read::read_attribute_children(
-        element,
-        "AXVisibleChildren",
-        max_elements,
-        deadline,
-    );
-    let settled = shown.complete && !shown.truncated();
+    let shown = match long_list::shown(list, "AXVisibleChildren") {
+        long_list::Shown::Items(shown) => shown,
+        long_list::Shown::Failed(status) => return Some(long_list::unread(count, status)),
+        long_list::Shown::Unsupported => {
+            return Some(long_list::unread(count, Default::default()));
+        }
+    };
     let items = shown
         .elements
         .into_iter()
         .map(|item| {
-            let index =
-                crate::tree::properties::grid_position::read_count(&item, "AXIndex", deadline)
-                    .and_then(|index| usize::try_from(index).ok());
+            let index = list.index_of(&item);
             (item, index)
         })
         .collect();
@@ -76,12 +64,19 @@ pub(super) fn read(
     Some(ChildRead {
         elements,
         total_count: count,
-        complete: settled && all,
+        complete: all,
         source_indices: ChildIndices::OnScreen(indices),
         source_availability: super::child_source_availability::ChildSourceAvailability::Available,
-        prefix_certain: settled && all,
+        prefix_certain: all,
         status: shown.status,
     })
+}
+
+/// Whether `list` is a section or failed to say.
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn may_be_section(list: &impl super::long_list::LongList) -> bool {
+    list.subrole()
+        .map_or(true, |subrole| subrole.as_deref() == Some(SECTION_SUBROLE))
 }
 
 #[cfg(test)]
