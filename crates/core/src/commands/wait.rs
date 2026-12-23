@@ -6,6 +6,7 @@ use crate::{
         wait_element::{ElementWaitInput, wait_for_element},
         wait_mode::WaitMode,
         wait_notification,
+        wait_selector::{forget_undrawn, note_error},
         wait_surface::SurfaceWait,
         wait_text_match, wait_timeout,
     },
@@ -219,6 +220,7 @@ fn wait_for_text(
             deadline,
         ) {
             Ok(mut result) => {
+                forget_undrawn(&mut last_error);
                 let matches = wait_text_match::find(&result.tree, &normalized_text, expected_count);
                 let matched = match expected_count {
                     Some(expected) => result.complete && matches.len() == expected,
@@ -257,10 +259,7 @@ fn wait_for_text(
                 return wait_timeout::text(&text, timeout_ms, expected_count, last_error);
             }
             Err(AppError::Adapter(err)) if is_retryable_window_poll_error(&err) => {
-                last_error = Some(json!({
-                    "code": err.code.as_str(),
-                    "message": err.message
-                }));
+                note_error(&mut last_error, &err.into());
             }
             Err(AppError::Adapter(mut err)) if err.code == ErrorCode::AmbiguousTarget => {
                 err.suggestion = Some(

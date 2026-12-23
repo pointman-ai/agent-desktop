@@ -54,6 +54,17 @@ impl ObservedTree {
         }
     }
 
+    /// Marks a tree whose window may hold a web page it did not publish. What
+    /// was read is whole and its refs work, so its structure stays complete.
+    pub fn with_page_may_be_missing(mut self) -> Self {
+        self.stats.activation.page_may_be_missing = true;
+        self
+    }
+
+    pub fn page_may_be_missing(&self) -> bool {
+        self.stats.activation.page_may_be_missing
+    }
+
     pub fn is_complete(&self) -> bool {
         self.structurally_complete
     }

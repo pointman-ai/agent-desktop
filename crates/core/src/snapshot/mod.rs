@@ -22,6 +22,8 @@ pub struct SnapshotResult {
     /// Set when the whole-window read that proves tokenless refs failed or was
     /// cut short; it says why, and those refs are refused when used.
     pub identity_unproven: Option<String>,
+    /// The window is out of sight and may hold a web page that is not in the tree.
+    pub page_may_be_missing: bool,
 }
 
 impl SnapshotResult {
@@ -100,6 +102,7 @@ pub(crate) fn build_for_owners(
         complete,
         nodes_observed,
         identity_unproven,
+        page_may_be_missing: observed.page_may_be_missing(),
     })
 }
 

@@ -189,6 +189,20 @@ fn format_response(
     resolution: LocatorResolution,
     snapshot_id: Option<&str>,
 ) -> Result<Value, AppError> {
+    let page_may_be_missing = resolution.stats.activation.page_may_be_missing;
+    let mut response = matches_response(args, query, resolution, snapshot_id)?;
+    if page_may_be_missing {
+        crate::commands::snapshot::attach_page_may_be_missing(&mut response);
+    }
+    Ok(response)
+}
+
+fn matches_response(
+    args: &FindArgs,
+    query: &LocatorQuery,
+    resolution: LocatorResolution,
+    snapshot_id: Option<&str>,
+) -> Result<Value, AppError> {
     if args.selection.count {
         return Ok(json!({ "count": resolution.meta.total_matches }));
     }
@@ -264,7 +278,7 @@ mod tests {
     use super::*;
     use crate::locator::live_locator::{LocatorResolutionMeta, LocatorStats};
 
-    fn args(limit: Option<usize>) -> FindArgs {
+    pub(super) fn args(limit: Option<usize>) -> FindArgs {
         FindArgs {
             app: None,
             window_id: None,
@@ -360,3 +374,7 @@ mod tests {
         assert_eq!(response["truncated"], true);
     }
 }
+
+#[cfg(test)]
+#[path = "find_live_page_tests.rs"]
+mod page_tests;
