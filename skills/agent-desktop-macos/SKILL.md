@@ -30,6 +30,7 @@ symlink resolves to the file macOS records the grant against). Automation may re
 ## Platform behavior
 
 - Native AX element tokens identify individual controls, including twins, and name the process that owns the element, so a hosted control such as a permission password field works while its owner runs. A stale token never falls back to a look-alike search; refs from older binaries keep the host check. Elements without a token follow the core skill's uniqueness rule.
+- A covered, minimized or off-Space Chromium or Electron window whose page has not been drawn since accessibility was turned on cannot show it: `ACTION_FAILED` with `details.kind` `page_not_drawn`, or a result with `page_may_be_missing: true` and `complete: false`. Do not conclude that something is absent. Ask the user to bring the window to the front for about a second, then read again.
 - A snapshot of an `AXTable` or `AXOutline` keeps only the rows on screen, reports the total in `children_count` and sets `data.complete` false. `snapshot --root <ref>`, `find` and `wait` read every row.
 - `launch` takes a display name, the name in the Mac's own language (`Calculadora`) or a bundle ID. On a running app, `--env` and a non-path `--arg` refuse with `not_delivered`.
 - `list-windows` also lists a floating or panel window an app raises above the normal level, as accessory apps do with settings and panels, while it is on screen.

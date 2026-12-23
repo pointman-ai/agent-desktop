@@ -23,6 +23,11 @@ fn a_poll_reads_again_only_for_a_stamped_or_a_transient_failure_that_is_not_fina
         (unstamped(ErrorCode::StaleRef), false),
         (unstamped(ErrorCode::PermDenied), false),
         (unstamped(ErrorCode::Internal), false),
+        (
+            unstamped(ErrorCode::ActionFailed).with_details(json!({ "kind": "page_not_drawn" })),
+            true,
+        ),
+        (unstamped(ErrorCode::ActionFailed), false),
     ];
 
     for (error, expected) in cases {

@@ -20,6 +20,7 @@ impl LocatorStats {
         self.activation.attempted |= other.activation.attempted;
         self.activation.succeeded |= other.activation.succeeded;
         self.activation.ready |= other.activation.ready;
+        self.activation.page_may_be_missing |= other.activation.page_may_be_missing;
         self.traversal.nodes_visited += other.traversal.nodes_visited;
         self.traversal.peak_handles_owned = self
             .traversal

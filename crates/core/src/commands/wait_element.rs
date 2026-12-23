@@ -83,7 +83,9 @@ pub(crate) fn wait_for_element(
                     Err(err) => return Err(AppError::Adapter(err)),
                 }
             }
-            ResolveAttemptOutcome::Failed(err) if err.is_explicitly_retryable() => {
+            ResolveAttemptOutcome::Failed(err)
+                if err.is_explicitly_retryable() || err.is_page_not_drawn() =>
+            {
                 last_observed = json!({
                     "error": err.code.as_str(),
                     "message": err.message
@@ -101,6 +103,7 @@ pub(crate) fn wait_for_element(
 
 fn is_retryable_observe_error(error: &crate::AdapterError) -> bool {
     error.is_explicitly_retryable()
+        || error.is_page_not_drawn()
         || matches!(
             error.code,
             crate::ErrorCode::Timeout | crate::ErrorCode::ElementNotFound

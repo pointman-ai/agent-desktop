@@ -61,6 +61,55 @@ fn post_action_wait_timeout_embeds_action_result_in_details() {
     assert_eq!(details["after_action"]["action"], "ok");
 }
 
+/// The click landed, so nothing in the answer may read as if it hadn't: an
+/// agent that believes it would click twice.
+#[test]
+fn a_page_that_goes_out_of_sight_after_a_click_never_reads_as_if_nothing_was_done() {
+    let _guard = HomeGuard::new();
+    let _clock = crate::wait::deadline::VirtualClock::freeze();
+    let mut refmap = RefMap::new();
+    let mut entry = entry();
+    entry.source.source_app = Some("TargetApp".into());
+    entry.source.source_window_id = Some("w-1".into());
+    refmap.allocate(entry);
+    let snapshot_id = RefStore::new().unwrap().save_new_snapshot(&refmap).unwrap();
+    let mut adapter = ScopedWaitAdapter::new();
+    adapter.hides_page = true;
+    let context = CommandContext::default().with_wait_selector(Some(WaitSelector {
+        query_raw: ":saved!".into(),
+        gone: false,
+        timeout_ms: 2_000,
+    }));
+
+    let err = execute_ref_action_with_context(
+        RefArgs {
+            ref_id: format!("@{snapshot_id}:e1"),
+            timeout_ms: None,
+        },
+        &adapter,
+        ActionRequest::headless(Action::Click),
+        &context,
+    )
+    .unwrap_err();
+
+    assert_eq!(adapter.dispatches.load(Ordering::SeqCst), 1);
+    let crate::AppError::Adapter(error) = err else {
+        panic!("expected adapter timeout")
+    };
+    assert_eq!(error.code, crate::ErrorCode::Timeout);
+    assert_eq!(
+        error.disposition,
+        crate::DeliverySemantics::delivered_unverified()
+    );
+    let details = error.details.as_ref().unwrap();
+    assert_eq!(details["after_action"]["action"], "ok");
+    assert_eq!(details["last_error"]["kind"], "page_not_drawn");
+    let words = format!("{error:?}").to_lowercase();
+    for wrong in ["nothing was done", "run the command again", "retry once"] {
+        assert!(!words.contains(wrong), "{wrong}: {words}");
+    }
+}
+
 fn failing_wait_delivery(result: crate::ActionResult) -> (crate::DeliverySemantics, Value) {
     let adapter = ScopedWaitAdapter::new();
     let context = CommandContext::default().with_wait_selector(Some(WaitSelector {

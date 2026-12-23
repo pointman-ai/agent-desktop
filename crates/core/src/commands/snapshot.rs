@@ -136,7 +136,9 @@ pub(crate) fn format_snapshot_fields(
         "app": result.owner.app_name(),
         "ref_count": ref_count,
         "snapshot_id": result.snapshot_id,
-        "complete": result.complete && result.identity_unproven.is_none(),
+        "complete": result.complete
+            && result.identity_unproven.is_none()
+            && !result.page_may_be_missing,
         "tree": tree
     });
     if let Some(window) = result.owner.window() {
@@ -150,6 +152,9 @@ pub(crate) fn format_snapshot_fields(
         body["identity_unproven"] = json!(true);
         body["identity_unproven_reason"] = json!(reason);
     }
+    if result.page_may_be_missing {
+        attach_page_may_be_missing(&mut body);
+    }
     if let Some(ms) = elapsed_ms {
         body["elapsed_ms"] = json!(ms);
     }
@@ -159,6 +164,22 @@ pub(crate) fn format_snapshot_fields(
     Ok(body)
 }
 
+/// Says that what a window out of sight did not show may still be in it, so
+/// that absence there is not read as proof.
+pub(crate) fn attach_page_may_be_missing(body: &mut Value) {
+    body["complete"] = json!(false);
+    body["page_may_be_missing"] = json!(true);
+    body["page_may_be_missing_reason"] = json!(
+        "No web page was read, and the window is covered or off screen. A page that has not been \
+         drawn since accessibility was turned on is missing from the tree; showing the window \
+         for about a second publishes it."
+    );
+}
+
 #[cfg(test)]
 #[path = "snapshot_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "snapshot_page_tests.rs"]
+mod page_tests;

@@ -35,12 +35,7 @@ mod imp {
         /// read: the tree is then read as it is.
         pub(crate) fn of(element: &AXElement, deadline: Deadline) -> Option<Self> {
             let window = window_of(element, deadline)?;
-            let bounds = element_bounds::read_bounds_with_deadline(&window, deadline).ok()??;
-            let number = window_resolve::ax_window_id_with_deadline(&window, deadline).ok()??;
-            let stack = cg_window_stack::capture_stack_once(deadline).ok()?;
-            if !super::out_of_sight(number, bounds, &stack, &displays()) {
-                return None;
-            }
+            let bounds = hidden_bounds(&window, deadline)?;
             let application = crate::tree::element_for_pid(ax_ipc::pid(&window, deadline).ok()?);
             super::probe_points(bounds)
                 .into_iter()
@@ -52,6 +47,21 @@ mod imp {
         pub(crate) fn publish(&self, deadline: Deadline) {
             hit_test::hit_at_position(&self.application, &self.point, deadline);
         }
+    }
+
+    /// Whether the window of `element` is known to be out of sight.
+    pub(crate) fn hides(element: &AXElement, deadline: Deadline) -> bool {
+        window_of(element, deadline)
+            .and_then(|window| hidden_bounds(&window, deadline))
+            .is_some()
+    }
+
+    /// Where the window is, when none of it can be seen.
+    fn hidden_bounds(window: &AXElement, deadline: Deadline) -> Option<agent_desktop_core::Rect> {
+        let bounds = element_bounds::read_bounds_with_deadline(window, deadline).ok()??;
+        let number = window_resolve::ax_window_id_with_deadline(window, deadline).ok()??;
+        let stack = cg_window_stack::capture_stack_once(deadline).ok()?;
+        super::out_of_sight(number, bounds, &stack, &displays()).then_some(bounds)
     }
 
     /// `element` with its tree up to date, ready to be read. Finding a covered
@@ -120,7 +130,7 @@ mod imp {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) use imp::{CoveredPage, refreshed};
+pub(crate) use imp::{CoveredPage, hides, refreshed};
 
 use crate::system::window::{cg_window_listing::DOCK_WINDOW_LEVEL, stack_window::StackWindow};
 
