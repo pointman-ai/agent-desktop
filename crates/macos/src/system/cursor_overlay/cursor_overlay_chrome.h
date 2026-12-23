@@ -18,6 +18,10 @@ const AgentDesktopCursorStyle *ADStyle(void);
 NSWindow *ADWindow(NSRect frame);
 void ADPump(NSApplication *app);
 void ADFreezeLayer(CALayer *layer);
+CAShapeLayer *ADDotLayer(CGPoint position);
+void ADDotTint(CAShapeLayer *dot);
+void ADPointerShape(CALayer *pointer, CAShapeLayer *dot, double arrow, double dotSize, double pull,
+                    double angle);
 NSWindow *ADRippleWindow(void);
 void ADRipplePlay(NSWindow *window);
 void ADHighlightShow(NSRect frame, double seconds);

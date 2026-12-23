@@ -25,6 +25,10 @@ struct NativeCursorFrame {
     x: f64,
     y: f64,
     ripple: f64,
+    fold: f64,
+    dot: f64,
+    pull: f64,
+    angle: f64,
 }
 
 #[repr(C)]
@@ -168,6 +172,10 @@ pub(super) fn run(
             x: pose.point.x,
             y: pose.point.y,
             ripple: pose.ripple,
+            fold: pose.fold,
+            dot: pose.dot,
+            pull: pose.pull,
+            angle: pose.angle,
         })
         .collect::<Vec<_>>();
     let label = instruction

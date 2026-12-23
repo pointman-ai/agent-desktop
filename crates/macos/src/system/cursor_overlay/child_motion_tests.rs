@@ -78,13 +78,17 @@ fn frames_cover_travel_and_dwell_at_every_refresh_rate() {
 #[test]
 fn reduce_motion_draws_one_still_pose_for_any_profile() {
     let destination = Point { x: 700.0, y: 300.0 };
-    let state = OverlayState {
-        motion: tuned(),
-        at: Some(Point { x: 0.0, y: 0.0 }),
-        ..OverlayState::default()
-    };
-    let frames = frames_for(&state, &travel(destination.clone()), &screen(), 120, true);
-    assert_eq!(frames, vec![CursorPose::still(destination)]);
+    let mut dashing = CursorMotionProfile::default();
+    dashing.set_dot_dash(true);
+    for motion in [tuned(), dashing] {
+        let state = OverlayState {
+            motion,
+            at: Some(Point { x: 0.0, y: 0.0 }),
+            ..OverlayState::default()
+        };
+        let frames = frames_for(&state, &travel(destination.clone()), &screen(), 120, true);
+        assert_eq!(frames, vec![CursorPose::still(destination.clone())]);
+    }
 }
 
 #[test]

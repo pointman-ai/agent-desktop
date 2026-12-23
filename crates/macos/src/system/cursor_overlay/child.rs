@@ -257,8 +257,8 @@ fn motion_frames(
         let mut frames = vec![CursorPose::still(destination.clone())];
         if instruction.is_click() && state.style.ripple() {
             frames.push(CursorPose {
-                point: destination.clone(),
                 ripple: 1.0,
+                ..CursorPose::still(destination.clone())
             });
         }
         return frames;
