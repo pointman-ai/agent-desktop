@@ -93,12 +93,13 @@ def _x_pointer(X, dpy, root):
     rt, ch, mask = c_ulong(), c_ulong(), c_uint()
     rx, ry, wx, wy = c_int(), c_int(), c_int(), c_int()
     found = X.XQueryPointer(dpy, root, byref(rt), byref(ch), byref(rx), byref(ry), byref(wx), byref(wy), byref(mask))
-    return [rx.value, ry.value] if found else None
+    return ([rx.value, ry.value], mask.value) if found else (None, 0)
 
-def _x_held(X, dpy):  # the key codes that are down
+def _x_held(X, dpy, mask):
     keys = (ctypes.c_char * 32)()
     X.XQueryKeymap(dpy, keys)
-    return [code for code in range(256) if keys.raw[code // 8] >> code % 8 & 1]
+    buttons = [f"button-{button}" for button in range(1, 6) if mask & (1 << (button + 7))]
+    return [code for code in range(256) if keys.raw[code // 8] >> code % 8 & 1] + buttons
 
 def _x_front(X, dpy, root):
     win = _first_item(X, dpy, root, X.XInternAtom(dpy, b"_NET_ACTIVE_WINDOW", 0), 33)  # XA_WINDOW
@@ -122,11 +123,12 @@ def _x11():
         return dict(EMPTY)
     try:
         root = X.XDefaultRootWindow(dpy)
+        pointer, mask = _try(lambda: _x_pointer(X, dpy, root)) or (None, 0)
         return {
             "front": _try(lambda: _x_front(X, dpy, root)),
-            "pointer": _try(lambda: _x_pointer(X, dpy, root)),
+            "pointer": pointer,
             "clipboard": _try(lambda: X.XGetSelectionOwner(dpy, X.XInternAtom(dpy, b"CLIPBOARD", 0))),
-            "held": _try(lambda: _x_held(X, dpy)),
+            "held": _try(lambda: _x_held(X, dpy, mask)),
             "manager": _try(lambda: _x_manager(X, dpy, root)),
         }
     finally:
