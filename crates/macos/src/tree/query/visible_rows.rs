@@ -34,13 +34,28 @@ pub(crate) fn window_offset(
         .then_some(first)
 }
 
-/// Index in `all` where `shown` starts, when it is a shorter unbroken run of it.
-pub(crate) fn run_start<T>(shown: &[T], all: &[T], same: impl Fn(&T, &T) -> bool) -> Option<usize> {
-    let first = shown.first()?;
-    let start = all.iter().position(|item| same(item, first))?;
-    let run = all.get(start..start.checked_add(shown.len())?)?;
-    (shown.len() < all.len() && run.iter().zip(shown).all(|(item, seen)| same(item, seen)))
-        .then_some(start)
+/// Index of the first of `shown` items on screen in a column of `total`, found
+/// by halving: reading every item makes the application build every one.
+/// `above` says whether the item at an index lies above the screen's first.
+/// `None` when all are on screen or an item can't be read.
+pub(crate) fn run_start(
+    shown: usize,
+    total: usize,
+    mut above: impl FnMut(usize) -> Option<bool>,
+) -> Option<usize> {
+    let mut end = total
+        .checked_sub(shown)
+        .filter(|&end| shown > 0 && end > 0)?;
+    let mut start = 0;
+    while start < end {
+        let middle = start + (end - start) / 2;
+        if above(middle)? {
+            start = middle + 1;
+        } else {
+            end = middle;
+        }
+    }
+    Some(start)
 }
 
 /// The source index each shown element maps to, including a located header.
@@ -171,17 +186,48 @@ fn read_browser_column(
     if !is_browser_column(element, deadline) {
         return None;
     }
-    let read = |attribute| {
-        let read = super::child_read::read_attribute_children(element, attribute, budget, deadline);
-        (read.source_availability == Available && read.complete && !read.truncated())
-            .then_some(read)
+    let mut shown =
+        super::child_read::read_attribute_children(element, "AXVisibleChildren", budget, deadline);
+    if shown.source_availability != Available || !shown.complete || shown.truncated() {
+        return None;
+    }
+    let count_only = ChildReadBudget {
+        max_elements: 0,
+        boundary: false,
     };
-    let mut shown = read("AXVisibleChildren")?;
-    let all = read("AXChildren")?;
-    let start = run_start(&shown.elements, &all.elements, crate::tree::same_element)?;
+    let all =
+        super::child_read::read_attribute_children(element, "AXChildren", count_only, deadline);
+    if all.source_availability != Available || !all.complete {
+        return None;
+    }
+    let (first, last) = (shown.elements.first()?, shown.elements.last()?);
+    let top = |item: &AXElement| {
+        crate::tree::element_bounds::read_bounds_with_deadline(item, deadline)
+            .ok()
+            .flatten()
+            .map(|bounds| bounds.y)
+    };
+    let first_top = top(first)?;
+    let mut reads = 0;
+    let mut child_at = |index| {
+        reads += 1;
+        super::child_read::read_child_at(element, Some("AXList"), index, deadline)
+            .elements
+            .into_iter()
+            .next()
+    };
+    let start = run_start(shown.elements.len(), all.total_count, |index| {
+        Some(top(&child_at(index)?)? < first_top)
+    })?;
+    let end = start + shown.elements.len() - 1;
+    if !crate::tree::same_element(&child_at(start)?, first)
+        || !crate::tree::same_element(&child_at(end)?, last)
+    {
+        return None;
+    }
     shown.source_indices = ChildIndices::Contiguous(start);
     shown.total_count = all.total_count;
-    shown.status.attempts += all.status.attempts;
+    shown.status.attempts += all.status.attempts + reads;
     Some(shown)
 }
 

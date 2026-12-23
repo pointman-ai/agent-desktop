@@ -161,6 +161,12 @@ mod imp {
                 );
             }
         };
+        if let Some(mut shown) =
+            super::super::lazy_section::read(element, attribute, (count, max_elements), deadline)
+        {
+            shown.status.merge(status);
+            return shown;
+        }
         let requested = count.min(max_elements);
         let mut complete = true;
         let mut elements = match read_prefix(element, attribute, requested, deadline, &mut status) {

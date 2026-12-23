@@ -8,6 +8,7 @@ mod child_read_telemetry;
 pub(crate) mod child_source;
 mod child_source_availability;
 mod evidence_fields;
+mod lazy_section;
 mod node_evidence;
 pub(crate) mod node_read;
 pub(crate) mod node_read_context;
