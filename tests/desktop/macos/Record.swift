@@ -21,7 +21,10 @@ final class Record {
     var values: [String: Any] = [:]
     var window: [String: Any] = [:]
 
-    init() {
+    private let intrude: () -> Void
+
+    init(intrude: @escaping () -> Void) {
+        self.intrude = intrude
         clear()
     }
 
@@ -136,7 +139,7 @@ final class Record {
                 later(0) { self.stall() }
             }
             if told(target, "intrude") {
-                later(0.3) { intrude() }
+                later(0.3, intrude)
             }
         }
         if late {
@@ -190,5 +193,3 @@ final class Record {
         }
     }
 }
-
-let record = Record()
