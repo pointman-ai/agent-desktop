@@ -144,11 +144,14 @@ class Runner:
         result = run_binary(command, self.env, self.tmp, rules.limit_ms(case), row.stdin)
         if argv[:2] == ["session", "start"]:
             values["{session}"] = (rules.envelope(result).get("data") or {}).get("session_id")
+        ended, at_reply = False, None
+        with contextlib.suppress(Exited):
+            at_reply = self.app.state()["effects"]
         if row.then:
             result = self.second(row, result, values)
-        ended, at_reply = False, None
         try:
-            at_reply = self.app.state()["effects"]  # the record at the moment of the reply
+            if at_reply is None:
+                raise Exited()
             if any(lie.startswith("hang") for lie in case.lies):  # a frozen app can still do the action now
                 self.app.state("thaw")
             if row.event == "exit":
@@ -166,6 +169,8 @@ class Runner:
             self.close()
         after["at_reply"] = after["effects"] if at_reply is None else at_reply  # None: the app had ended
         broken = rules.check(case, before, result, after, self.exclusive)
+        if ended:
+            broken.append("exit")
         if after["pending"]:
             broken.append("setup")  # the work was not done in PENDING_S
         front = before["desktop"]["front"]
