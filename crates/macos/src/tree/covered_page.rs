@@ -121,12 +121,13 @@ mod imp {
 #[cfg(target_os = "macos")]
 pub(crate) use imp::{CoveredPage, refresh};
 
-use crate::system::window::stack_window::StackWindow;
+use crate::system::window::{cg_window_listing::DOCK_WINDOW_LEVEL, stack_window::StackWindow};
 
 /// Whether no part of the window shows: it is not in the on-screen stack (it is
 /// minimized, hidden or on another space), or the windows in front of it cover
-/// all of it that lies on a display. A see-through window counts as covering;
-/// the page is then asked once more than it needs to be.
+/// all of it that lies on a display. Only windows below the Dock's level cover:
+/// the system keeps see-through ones over the whole display above it. Another
+/// see-through window counts, and the page is then asked when it needn't be.
 fn out_of_sight(number: i64, bounds: Rect, stack: &[StackWindow], displays: &[Rect]) -> bool {
     let Some(depth) = stack
         .iter()
@@ -139,7 +140,7 @@ fn out_of_sight(number: i64, bounds: Rect, stack: &[StackWindow], displays: &[Re
         .filter_map(|display| overlap(bounds, *display))
         .collect();
     for front in &stack[..depth] {
-        if front.visible && front.alpha > 0.0 {
+        if front.visible && front.alpha > 0.0 && front.layer < DOCK_WINDOW_LEVEL {
             showing = showing
                 .into_iter()
                 .flat_map(|part| without(part, front.bounds))

@@ -24,6 +24,7 @@ fn window(window_number: i64, bounds: Rect) -> StackWindow {
         bounds,
         visible: true,
         alpha: 1.0,
+        layer: 0,
     }
 }
 
@@ -97,6 +98,27 @@ fn windows_behind_it_and_invisible_ones_cover_nothing() {
     };
     let stack = [clear, window(PAGE, bounds), window(2, DISPLAY)];
     assert!(!out_of_sight(PAGE, bounds, &stack, &[DISPLAY]));
+}
+
+#[test]
+fn only_windows_below_the_dock_cover_it() {
+    let bounds = rect(100.0, 100.0, 800.0, 600.0);
+    let hidden_by = |layer| {
+        let front = StackWindow {
+            layer,
+            ..window(1, DISPLAY)
+        };
+        out_of_sight(PAGE, bounds, &[front, window(PAGE, bounds)], &[DISPLAY])
+    };
+    assert!(
+        hidden_by(0) && hidden_by(3),
+        "a normal and a floating window"
+    );
+    assert!(
+        !hidden_by(23),
+        "Notification Center's, over the whole display"
+    );
+    assert!(!hidden_by(102), "the agent cursor's");
 }
 
 #[test]
