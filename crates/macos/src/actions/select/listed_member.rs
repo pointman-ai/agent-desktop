@@ -1,19 +1,24 @@
 //! Which element a selection write names. `AXSelectedRows` takes rows, and a
-//! collection view takes the items its sections list. A write that names what
+//! collection view takes the items its sections list, and the column of a
+//! browser takes the items it lists itself. A write that names what
 //! is drawn inside one is accepted and changes nothing, or fails with a code
 //! that proves nothing, and either ends the search. So the row or the item is
 //! the only candidate where there is one.
 
-/// Picks from `candidates`, ordered from the member outwards.
+/// Picks from `candidates`, ordered from the member outwards to the child of
+/// the container. `lists_items` says that child is the item itself.
 #[cfg(any(target_os = "macos", test))]
 fn listed_or_all<T>(
     mut candidates: Vec<T>,
     takes_rows: bool,
+    lists_items: bool,
     is_row: impl Fn(&T) -> bool,
     is_section: impl Fn(&T) -> bool,
 ) -> Vec<T> {
     let listed = if takes_rows {
         candidates.iter().position(is_row)
+    } else if lists_items {
+        candidates.len().checked_sub(1)
     } else {
         candidates
             .iter()
@@ -33,6 +38,7 @@ mod imp {
     use crate::tree::AXElement;
 
     pub(crate) fn worth_writing(
+        container: &AXElement,
         candidates: Vec<AXElement>,
         attribute: &str,
         deadline: Deadline,
@@ -40,6 +46,8 @@ mod imp {
         super::listed_or_all(
             candidates,
             attribute == "AXSelectedRows",
+            attribute == "AXSelectedChildren"
+                && crate::tree::query::visible_rows::is_browser_column(container, deadline),
             |candidate| reads(candidate, "AXRole", "AXRow", deadline),
             |candidate| is_section(candidate, deadline),
         )

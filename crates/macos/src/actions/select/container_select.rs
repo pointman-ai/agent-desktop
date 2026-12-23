@@ -257,7 +257,7 @@ mod imp {
                 _ => break,
             }
         }
-        listed_member::worth_writing(candidates, attribute, deadline)
+        listed_member::worth_writing(container, candidates, attribute, deadline)
     }
 
     fn write_selection(

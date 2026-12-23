@@ -1,6 +1,10 @@
 //! A snapshot of a long table or outline reads only the rows on screen plus any
 //! `AXHeader`, keeping each row's native index. Tables whose rows all fit on
 //! screen are read through normal children instead.
+//!
+//! The columns of a browser, such as Finder's column view, are read the same
+//! way. Each one lists a whole parent folder, and reading them all can use up
+//! the deadline before the last column, the folder that is open.
 
 use super::{
     child_read::ChildRead, child_read_budget::ChildReadBudget, child_source::ChildIndices,
@@ -28,6 +32,15 @@ pub(crate) fn window_offset(
     let run = last.checked_sub(first)?.checked_add(1)?;
     (shown > 0 && run == shown && shown < total && first.checked_add(shown)? <= total)
         .then_some(first)
+}
+
+/// Index in `all` where `shown` starts, when it is a shorter unbroken run of it.
+pub(crate) fn run_start<T>(shown: &[T], all: &[T], same: impl Fn(&T, &T) -> bool) -> Option<usize> {
+    let first = shown.first()?;
+    let start = all.iter().position(|item| same(item, first))?;
+    let run = all.get(start..start.checked_add(shown.len())?)?;
+    (shown.len() < all.len() && run.iter().zip(shown).all(|(item, seen)| same(item, seen)))
+        .then_some(start)
 }
 
 /// The source index each shown element maps to, including a located header.
@@ -64,6 +77,9 @@ pub(crate) fn read(
     deadline: Deadline,
 ) -> Option<ChildRead> {
     use super::child_source_availability::ChildSourceAvailability::Available;
+    if enabled && budget.max_elements > 0 && role == Some("AXList") {
+        return read_browser_column(element, budget, deadline);
+    }
     if !enabled || budget.max_elements == 0 || !role.is_some_and(|r| ROW_CONTAINERS.contains(&r)) {
         return None;
     }
@@ -143,6 +159,49 @@ pub(crate) fn read(
     shown.total_count = total_count;
     shown.status.attempts += rows.status.attempts + children.status.attempts + 2;
     Some(shown)
+}
+
+#[cfg(target_os = "macos")]
+fn read_browser_column(
+    element: &AXElement,
+    budget: ChildReadBudget,
+    deadline: Deadline,
+) -> Option<ChildRead> {
+    use super::child_source_availability::ChildSourceAvailability::Available;
+    if !is_browser_column(element, deadline) {
+        return None;
+    }
+    let read = |attribute| {
+        let read = super::child_read::read_attribute_children(element, attribute, budget, deadline);
+        (read.source_availability == Available && read.complete && !read.truncated())
+            .then_some(read)
+    };
+    let mut shown = read("AXVisibleChildren")?;
+    let all = read("AXChildren")?;
+    let start = run_start(&shown.elements, &all.elements, crate::tree::same_element)?;
+    shown.source_indices = ChildIndices::Contiguous(start);
+    shown.total_count = all.total_count;
+    shown.status.attempts += all.status.attempts;
+    Some(shown)
+}
+
+/// Whether an element is a list in the scroll areas of an `AXBrowser`.
+#[cfg(target_os = "macos")]
+pub(crate) fn is_browser_column(list: &AXElement, deadline: Deadline) -> bool {
+    use crate::tree::properties::attributes::copy_element_attr_result;
+    let mut current = copy_element_attr_result(list, "AXParent", deadline);
+    for _ in 0..3 {
+        let Ok(Some(parent)) = current else {
+            return false;
+        };
+        match crate::tree::surface_read::string(&parent, "AXRole", deadline) {
+            Ok(Some(role)) if role == "AXBrowser" => return true,
+            Ok(Some(role)) if role == "AXScrollArea" => {}
+            _ => return false,
+        }
+        current = copy_element_attr_result(&parent, "AXParent", deadline);
+    }
+    false
 }
 
 #[cfg(not(target_os = "macos"))]
