@@ -5,11 +5,12 @@ use agent_desktop_core::{
 };
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::bridge;
+use super::inbox::{Inbox, Received};
 
 pub(super) const MARKER: &str = "AGENT_DESKTOP_CURSOR_OVERLAY_CHILD";
 pub(super) const SOCKET_ENV: &str = "AGENT_DESKTOP_CURSOR_OVERLAY_SOCKET";
@@ -54,10 +55,7 @@ fn run() -> Result<(), AdapterError> {
         AdapterError::internal("Could not protect the cursor overlay session socket")
             .with_platform_detail(error.to_string())
     })?;
-    listener.set_nonblocking(true).map_err(|error| {
-        AdapterError::internal("Could not configure the cursor overlay session socket")
-            .with_platform_detail(error.to_string())
-    })?;
+    let mut inbox = Inbox::open(listener, &initial);
     let mut quiet_since = std::time::Instant::now();
     let mut checked_session = quiet_since;
     loop {
@@ -67,23 +65,9 @@ fn run() -> Result<(), AdapterError> {
             }
             checked_session = std::time::Instant::now();
         }
-        match listener.accept() {
-            Ok((mut stream, _)) => {
-                if prepare_stream(&stream).is_err() {
-                    continue;
-                }
-                let Ok(control) = read_control(&mut stream) else {
-                    continue;
-                };
-                if control.session_id() != initial.session_id()
-                    || (control.agent_id() != initial.agent_id()
-                        && !(control.agent_id().is_none()
-                            && (control.is_transient() || control.is_disable())))
-                {
-                    continue;
-                }
+        match inbox.next(Duration::from_millis(8)) {
+            Received::Control(control, mut stream) => {
                 if control.is_disable() {
-                    drop(listener);
                     cleanup(socket)?;
                     let _ = stream.write_all(&[1]);
                     return Ok(());
@@ -97,14 +81,14 @@ fn run() -> Result<(), AdapterError> {
                     bridge::show();
                 }
                 let outcome = handle(&control, &mut state);
-                if outcome.is_ok() && control.expects_acknowledgement() {
+                if outcome.is_ok() && control.expects_acknowledgement() && !control.is_no_wait() {
                     let _ = stream.write_all(&[1]);
                 }
                 if outcome.is_err() {
                     continue;
                 }
             }
-            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+            Received::Nothing => {
                 bridge::idle();
                 if !state.resting
                     && !bridge::drag_active()
@@ -113,9 +97,8 @@ fn run() -> Result<(), AdapterError> {
                     bridge::rest();
                     state.resting = true;
                 }
-                wait_for_connection(&listener, Duration::from_millis(8));
             }
-            Err(error) => {
+            Received::Failed(error) => {
                 let _ = cleanup(socket);
                 return Err(
                     AdapterError::internal("Cursor overlay session socket failed")
@@ -124,25 +107,6 @@ fn run() -> Result<(), AdapterError> {
             }
         }
     }
-}
-
-/// Waits up to `timeout` for the next control, waking as soon as one
-/// connects, so a control is drawn within the frame it was sent in rather
-/// than after a fixed sleep.
-fn wait_for_connection(listener: &std::os::unix::net::UnixListener, timeout: Duration) {
-    let mut ready = libc::pollfd {
-        fd: std::os::fd::AsRawFd::as_raw_fd(listener),
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    let millis = libc::c_int::try_from(timeout.as_millis()).unwrap_or(libc::c_int::MAX);
-    unsafe { libc::poll(&mut ready, 1, millis) };
-}
-
-fn prepare_stream(stream: &UnixStream) -> std::io::Result<()> {
-    stream.set_nonblocking(false)?;
-    stream.set_read_timeout(Some(Duration::from_secs(1)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(1)))
 }
 
 fn handle(control: &CursorOverlayControl, state: &mut OverlayState) -> Result<bool, AdapterError> {
@@ -316,7 +280,7 @@ fn motion_frames(
         .collect()
 }
 
-fn read_control(reader: impl Read) -> Result<CursorOverlayControl, AdapterError> {
+pub(super) fn read_control(reader: impl Read) -> Result<CursorOverlayControl, AdapterError> {
     let mut payload = Vec::new();
     reader
         .take(MAX_INSTRUCTION_BYTES + 1)

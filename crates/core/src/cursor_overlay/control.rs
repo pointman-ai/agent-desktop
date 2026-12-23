@@ -216,6 +216,12 @@ impl CursorOverlayControl {
             })
     }
 
+    /// Whether the sender goes on without the drawing: a renderer acknowledges such a
+    /// control as soon as it has read it, and draws it afterwards.
+    pub fn is_no_wait(&self) -> bool {
+        matches!(self, Self::Present { motion, .. } if motion.no_wait())
+    }
+
     pub const fn is_hide(&self) -> bool {
         matches!(self, Self::Hide { .. })
     }

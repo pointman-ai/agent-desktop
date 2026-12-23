@@ -39,6 +39,11 @@ pub(crate) struct CursorOverlayMotionArgs {
         help = "Vary each move deterministically from this seed"
     )]
     pub motion_seed: Option<u64>,
+    #[arg(
+        long,
+        help = "Run headless actions while the cursor is still being drawn (macOS)"
+    )]
+    pub no_wait: bool,
 }
 
 impl CursorOverlayMotionArgs {
@@ -60,6 +65,7 @@ impl CursorOverlayMotionArgs {
             motion.set_dwell_ms(dwell_ms);
         }
         motion.set_seed(self.motion_seed);
+        motion.set_no_wait(self.no_wait);
         motion
     }
 }
