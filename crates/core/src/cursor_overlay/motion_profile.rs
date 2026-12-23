@@ -41,6 +41,8 @@ pub struct CursorMotionProfile {
     dwell_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     seed: Option<u64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    no_wait: bool,
 }
 
 impl CursorMotionProfile {
@@ -100,6 +102,12 @@ impl CursorMotionProfile {
         self.seed = seed;
     }
 
+    /// Whether a headless action goes ahead while the cursor is still drawn, instead of
+    /// holding until it has arrived.
+    pub fn set_no_wait(&mut self, no_wait: bool) {
+        self.no_wait = no_wait;
+    }
+
     pub const fn travel_ms(&self) -> (u64, u64) {
         (self.travel_min_ms, self.travel_max_ms)
     }
@@ -123,6 +131,10 @@ impl CursorMotionProfile {
     pub const fn seed(&self) -> Option<u64> {
         self.seed
     }
+
+    pub const fn no_wait(&self) -> bool {
+        self.no_wait
+    }
 }
 
 impl Default for CursorMotionProfile {
@@ -135,6 +147,7 @@ impl Default for CursorMotionProfile {
             tremor: DEFAULT_TREMOR,
             dwell_ms: 0,
             seed: None,
+            no_wait: false,
         }
     }
 }

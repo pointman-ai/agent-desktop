@@ -222,3 +222,28 @@ fn the_pointer_flag_is_omitted_from_json_unless_set() {
     let parsed: CursorOverlayInstruction = serde_json::from_str(&json).unwrap();
     assert!(parsed.is_pointer());
 }
+
+#[test]
+fn only_a_headless_action_goes_ahead_of_its_cursor() {
+    let mut motion = crate::CursorMotionProfile::default();
+    motion.set_no_wait(true);
+    let config = CursorOverlayConfig::enabled(None, 6)
+        .and_then(|config| config.with_motion(motion))
+        .expect("valid config");
+    for headed in [false, true] {
+        let adapter = RoutingCaptureAdapter::new();
+        let context = CommandContext::default()
+            .with_cursor_overlay_session("test-session", config.clone())
+            .with_headed(headed);
+        dispatch_mouse_event_with_cursor(&adapter, &context, click_event(), true, &lease())
+            .expect("dispatch succeeds");
+        let presented = adapter.presented.lock().unwrap();
+        assert!(!presented.is_empty(), "no cursor controls were presented");
+        assert!(
+            presented
+                .iter()
+                .all(|control| control.is_no_wait() != headed),
+            "headed {headed}"
+        );
+    }
+}

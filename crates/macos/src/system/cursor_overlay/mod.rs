@@ -1,6 +1,7 @@
 mod bridge;
 mod child;
 mod endpoint;
+mod inbox;
 mod peer;
 mod spawn;
 

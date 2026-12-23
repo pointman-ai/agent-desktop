@@ -266,6 +266,7 @@ fn worst_case_present_fits_the_renderer_transport_limit() {
         p.set_tremor(3.999_999_999_999_999);
         p.set_dwell_ms(300);
         p.set_seed(Some(u64::MAX));
+        p.set_no_wait(true);
     });
     let instruction =
         CursorOverlayInstruction::new(point(-12_345.678_9, 98_765.432_1), &config, true)

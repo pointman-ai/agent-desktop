@@ -26,6 +26,7 @@ fn motion_flags_build_the_core_profile() {
         "100",
         "--motion-seed",
         "7",
+        "--no-wait",
     ])
     .unwrap();
     let config = harness.enable.to_core().unwrap();
@@ -36,6 +37,7 @@ fn motion_flags_build_the_core_profile() {
     assert_eq!(motion.tremor(), 2.0);
     assert_eq!(motion.dwell_ms(), 100);
     assert_eq!(motion.seed(), Some(7));
+    assert!(motion.no_wait());
 }
 
 #[test]

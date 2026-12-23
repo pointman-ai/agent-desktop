@@ -1,4 +1,6 @@
+use super::super::inbox::prepare_stream;
 use super::*;
+use std::os::unix::net::UnixStream;
 use std::thread;
 
 #[test]
