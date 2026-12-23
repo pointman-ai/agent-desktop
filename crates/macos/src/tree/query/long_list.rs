@@ -38,6 +38,8 @@ pub(crate) enum Shown {
     Items(ChildRead),
 }
 
+/// Reads the items on screen. More of them than the budget allows are cut off,
+/// so `truncated` says whether these are all.
 pub(crate) fn shown(list: &impl LongList, attribute: &str) -> Shown {
     let read = list.elements(attribute);
     if read.source_availability == Unavailable {
@@ -47,7 +49,7 @@ pub(crate) fn shown(list: &impl LongList, attribute: &str) -> Shown {
             Shown::Unsupported
         };
     }
-    if read.source_availability != Available || !read.complete || read.truncated() {
+    if read.source_availability != Available || !read.complete {
         return Shown::Failed(read.status);
     }
     Shown::Items(read)
@@ -66,10 +68,27 @@ pub(crate) fn unread(total: usize, status: ChildReadStatus) -> ChildRead {
 
 #[cfg(target_os = "macos")]
 pub(crate) struct NativeList<'a> {
-    pub(crate) element: &'a AXElement,
-    pub(crate) role: Option<&'a str>,
-    pub(crate) budget: super::child_read_budget::ChildReadBudget,
-    pub(crate) deadline: agent_desktop_core::Deadline,
+    element: &'a AXElement,
+    role: Option<&'a str>,
+    budget: super::child_read_budget::ChildReadBudget,
+    deadline: agent_desktop_core::Deadline,
+}
+
+#[cfg(target_os = "macos")]
+impl<'a> NativeList<'a> {
+    pub(crate) fn new(
+        element: &'a AXElement,
+        role: Option<&'a str>,
+        budget: super::child_read_budget::ChildReadBudget,
+        deadline: agent_desktop_core::Deadline,
+    ) -> Self {
+        Self {
+            element,
+            role,
+            budget,
+            deadline,
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]

@@ -102,12 +102,7 @@ pub(crate) fn read(
     if !enabled || budget.max_elements == 0 {
         return None;
     }
-    let list = super::long_list::NativeList {
-        element,
-        role,
-        budget,
-        deadline,
-    };
+    let list = super::long_list::NativeList::new(element, role, budget, deadline);
     match role? {
         "AXList" => column(&list),
         role if ROW_CONTAINERS.contains(&role) => rows(&list, budget.max_elements),
@@ -145,7 +140,7 @@ fn rows(list: &impl LongList, max_elements: usize) -> Option<ChildRead> {
             status.merge(failed);
             return Some(unread(total, status));
         }
-        Shown::Items(read) if read.elements.len() >= row_count => return None,
+        Shown::Items(read) if read.total_count >= row_count => return None,
         Shown::Items(read) => read,
     };
     status.merge(std::mem::take(&mut read.status));
@@ -224,7 +219,7 @@ fn column(list: &impl LongList) -> Option<ChildRead> {
             status.merge(failed);
             return Some(unread(total, status));
         }
-        Shown::Items(read) if read.elements.len() >= total => return None,
+        Shown::Items(read) if read.total_count >= total => return None,
         Shown::Items(read) => read,
     };
     status.merge(std::mem::take(&mut read.status));

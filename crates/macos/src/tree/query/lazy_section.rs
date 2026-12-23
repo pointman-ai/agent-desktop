@@ -72,6 +72,20 @@ pub(super) fn read(
     })
 }
 
+/// Whether children that could not be counted are left unread, because they may
+/// be those of a section.
+#[cfg(target_os = "macos")]
+pub(super) fn stays_unread(
+    list: &impl super::long_list::LongList,
+    attribute: &str,
+    status: &super::child_read_status::ChildReadStatus,
+) -> bool {
+    attribute == "AXChildren"
+        && !status.invalid_element
+        && !status.api_disabled
+        && may_be_section(list)
+}
+
 /// Whether `list` is a section or failed to say.
 #[cfg(any(target_os = "macos", test))]
 pub(super) fn may_be_section(list: &impl super::long_list::LongList) -> bool {

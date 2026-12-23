@@ -49,3 +49,18 @@ fn a_failed_read_leaves_the_search_incomplete_and_never_reads_the_whole_list() {
     let none_shown = rows_and_tail(&failing("no AXVisibleRows"));
     assert!(none_shown.unwrap().unwrap().is_empty());
 }
+
+#[test]
+fn more_items_on_screen_than_the_budget_leave_the_search_incomplete() {
+    for total in [5_000, 9_000] {
+        let list = FakeList {
+            total,
+            on_screen: 5_000,
+            ..failing("nothing")
+        };
+        for error in [rows_and_tail(&list).err(), column_items(&list).err()] {
+            assert_eq!(error.unwrap().details.unwrap()["complete"], false);
+        }
+        assert!(list.whole_reads.borrow().is_empty());
+    }
+}

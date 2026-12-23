@@ -13,6 +13,8 @@ pub(crate) struct FakeList {
     pub(crate) fails: &'static str,
     pub(crate) total: usize,
     pub(crate) tail: usize,
+    pub(crate) on_screen: usize,
+    pub(crate) budget: usize,
     pub(crate) built: Cell<usize>,
     pub(crate) whole_reads: RefCell<Vec<String>>,
 }
@@ -22,6 +24,8 @@ pub(crate) fn failing(fails: &'static str) -> FakeList {
         fails,
         total: TOTAL,
         tail: 0,
+        on_screen: SHOWN,
+        budget: 4_096,
         built: Cell::new(0),
         whole_reads: RefCell::default(),
     }
@@ -45,7 +49,7 @@ impl FakeList {
     }
 
     fn shown(&self) -> usize {
-        SHOWN.min(self.total)
+        self.on_screen.min(self.total)
     }
 
     fn first(&self) -> usize {
@@ -83,7 +87,7 @@ impl LongList for FakeList {
             self.whole_reads.borrow_mut().push(attribute.into());
         }
         ChildRead {
-            elements: (self.first()..self.first() + self.shown())
+            elements: (self.first()..self.first() + self.shown().min(self.budget))
                 .map(item)
                 .collect(),
             total_count: self.shown(),

@@ -22,14 +22,8 @@ pub(super) fn children(
     role: Option<&str>,
     deadline: Deadline,
 ) -> Result<Vec<AXElement>, AdapterError> {
-    let list = NativeList {
-        element,
-        role,
-        budget: agent_desktop_core::ObservationBudget::default()
-            .max_children_per_node
-            .into(),
-        deadline,
-    };
+    let budget = agent_desktop_core::ObservationBudget::default().max_children_per_node;
+    let list = NativeList::new(element, role, budget.into(), deadline);
     let shown = match role {
         Some("AXTable" | "AXOutline") => rows_and_tail(&list)?,
         Some("AXList") => column_items(&list)?,
@@ -57,7 +51,8 @@ fn rows_and_tail(table: &impl LongList) -> Result<Option<Vec<AXElement>>, Adapte
     let mut items = match shown(table, "AXVisibleRows") {
         Shown::Unsupported => return Ok(None),
         Shown::Failed(status) => return Err(unread_after(&status)),
-        Shown::Items(read) if read.elements.len() >= rows => return Ok(None),
+        Shown::Items(read) if read.truncated() => return Err(incomplete(false)),
+        Shown::Items(read) if read.total_count >= rows => return Ok(None),
         Shown::Items(read) => read.elements,
     };
     let tail = tail(rows, children).ok_or_else(|| incomplete(false))?;
@@ -75,6 +70,7 @@ fn column_items(list: &impl LongList) -> Result<Option<Vec<AXElement>>, AdapterE
     match shown(list, "AXVisibleChildren") {
         Shown::Unsupported => Ok(None),
         Shown::Failed(status) => Err(unread_after(&status)),
+        Shown::Items(read) if read.truncated() => Err(incomplete(false)),
         Shown::Items(read) => Ok(Some(read.elements)),
     }
 }

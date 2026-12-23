@@ -137,3 +137,34 @@ fn a_list_is_read_whole_only_when_short_or_without_the_attribute() {
     assert!(rows(&failing("without AXVisibleRows"), 4_096).is_none());
     assert!(column(&failing("without AXVisibleChildren")).is_none());
 }
+
+#[test]
+fn more_rows_on_screen_than_the_budget_are_kept_and_cut_off() {
+    for read in [
+        |list: &FakeList| rows(list, 4_096),
+        |list: &FakeList| column(list),
+    ] {
+        let list = FakeList {
+            total: 9_000,
+            on_screen: 5_000,
+            ..failing("nothing")
+        };
+        let read = read(&list).unwrap();
+
+        assert!(read.complete && read.truncated());
+        assert_eq!((read.elements.len(), read.total_count), (4_096, 9_000));
+        assert_eq!(read.source_indices.index_of(0), FIRST);
+        assert_never_whole(&list);
+    }
+}
+
+#[test]
+fn a_table_that_shows_every_row_is_read_normally_past_the_budget() {
+    let list = FakeList {
+        total: 5_000,
+        on_screen: 5_000,
+        ..failing("nothing")
+    };
+    assert!(rows(&list, 4_096).is_none());
+    assert!(column(&list).is_none());
+}
