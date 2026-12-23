@@ -77,6 +77,8 @@ void ADFreezeLayer(CALayer *layer) {
         @"position" : NSNull.null,
         @"bounds" : NSNull.null,
         @"hidden" : NSNull.null,
+        @"lineWidth" : NSNull.null,
+        @"shadowPath" : NSNull.null,
     };
 }
 
@@ -136,11 +138,7 @@ static CAShapeLayer *ADRing(CGFloat radius, BOOL filled) {
 /// The dot the cursor folds into while it dashes, drawn on the arrow's tip.
 CAShapeLayer *ADDotLayer(CGPoint position) {
     CAShapeLayer *dot = [CAShapeLayer layer];
-    CGPathRef circle = CGPathCreateWithEllipseInRect(CGRectMake(-8.0, -8.0, 16.0, 16.0), NULL);
-    dot.path = circle;
-    CGPathRelease(circle);
     dot.position = position;
-    dot.lineWidth = 1.5;
     dot.shadowColor = NSColor.blackColor.CGColor;
     dot.shadowOpacity = 0.32;
     dot.shadowRadius = 5.0;
@@ -155,23 +153,28 @@ void ADDotTint(CAShapeLayer *dot) {
     dot.strokeColor = ADColor(ADStyle()->rim, 1.0);
 }
 
-/// Draws the arrow at `arrow` of its size and the dot at `dotSize`, both stretched by `pull`
-/// along `angle`, which runs clockwise while the layer's own angles run the other way. A
-/// custom cursor image hides the arrow and has no dot.
-void ADPointerShape(CALayer *pointer, CALayer *dot, double arrow, double dotSize, double pull,
+/// Draws the arrow at `arrow` of its size and the dot at `dotSize`, stretched by `pull`
+/// along `angle`, which runs clockwise while the layer's own angles run the other way. The
+/// dot's path is what stretches and turns, so its shadow keeps falling where the arrow's does.
+/// A custom cursor image hides the arrow and has no dot.
+void ADPointerShape(CALayer *pointer, CAShapeLayer *dot, double arrow, double dotSize, double pull,
                     double angle) {
     double size = ADStyle()->size;
-    CATransform3D stretch = CATransform3DMakeScale(1.0 + pull, 1.0 - pull * 0.3, 1.0);
-    CATransform3D along = CATransform3DConcat(
-        stretch, CATransform3DMakeRotation(-angle, 0.0, 0.0, 1.0));
-    CATransform3D upright = CATransform3DConcat(
-        CATransform3DMakeScale(size * arrow, size * arrow, 1.0),
-        CATransform3DMakeRotation(angle, 0.0, 0.0, 1.0));
     pointer.opacity = arrow > 0.02 ? 1.0 : 0.0;
-    pointer.transform = CATransform3DConcat(upright, along);
+    pointer.transform = CATransform3DMakeScale(size * arrow, size * arrow, 1.0);
     dot.hidden = pointer.hidden || dotSize <= 0.02;
-    dot.transform = CATransform3DConcat(
-        CATransform3DMakeScale(size * dotSize, size * dotSize, 1.0), along);
+    if (dot.hidden) {
+        return;
+    }
+    double radius = 8.0 * size * dotSize;
+    CGAffineTransform along = CGAffineTransformScale(CGAffineTransformMakeRotation(-angle),
+                                                     1.0 + pull, 1.0 - pull * 0.3);
+    CGPathRef shape = CGPathCreateWithEllipseInRect(
+        CGRectMake(-radius, -radius, radius * 2.0, radius * 2.0), &along);
+    dot.path = shape;
+    dot.shadowPath = shape;
+    CGPathRelease(shape);
+    dot.lineWidth = 1.5 * size * dotSize;
 }
 
 NSWindow *ADRippleWindow(void) {
