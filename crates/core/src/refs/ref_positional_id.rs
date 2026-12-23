@@ -60,7 +60,17 @@ pub(crate) fn positional_flags(siblings: &[(&str, Option<&str>)]) -> Vec<bool> {
 /// token stays the same, so the token alone does not say what it holds.
 pub(crate) fn is_reusable_slot(entry: &RefEntry) -> bool {
     super::records_grid_position(entry)
+        || is_its_own_row(entry)
         || (is_collection_item_role(&entry.identity.role) && super::has_stable_text_identity(entry))
+}
+
+/// Whether the capture recorded the element as the row it sits in.
+pub(crate) fn is_its_own_row(entry: &RefEntry) -> bool {
+    entry
+        .scope
+        .row
+        .first()
+        .is_some_and(|row| row.retained_object == entry.identity.retained_object)
 }
 
 pub(crate) fn is_collection_item_role(role: &str) -> bool {

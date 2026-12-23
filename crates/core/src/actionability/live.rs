@@ -134,7 +134,8 @@ fn observe(target: &LiveCheckTarget<'_>) -> Result<ActionabilityEvidence, Adapte
 
 /// Verifies that a resolved token still holds what was captured, for commands
 /// that read as well as those that act: a grid cell or row by its own live
-/// text, and any other element by the live text of the row it was captured in.
+/// text, and any other element by the live text of the row, or group used as one,
+/// that it was captured in.
 /// A row that reads differently was reused, which waiting does not undo, so
 /// that refusal is final.
 pub(crate) fn verify_reused_slot(
@@ -146,10 +147,15 @@ pub(crate) fn verify_reused_slot(
     if element_token(entry).is_none() {
         return Ok(());
     }
-    if let Some(identity) = entry.scope.row.first() {
+    if let Some(identity) = entry.scope.row.first()
+        && !crate::refs::ref_identity::ref_positional_id::is_its_own_row(entry)
+    {
         let row = RefEntry {
             identity: identity.as_ref().clone(),
-            scope: crate::RefScope::default(),
+            scope: crate::RefScope {
+                row: entry.scope.row.clone(),
+                ..Default::default()
+            },
             ..entry.clone()
         };
         adapter

@@ -20,8 +20,19 @@ fn row(name: &str, token: &str) -> AccessibilityNode {
     row
 }
 
+fn group(name: &str, token: &str) -> AccessibilityNode {
+    AccessibilityNode {
+        role: "group".into(),
+        ..row(name, token)
+    }
+}
+
 fn delete_of(token: &str) -> RefEntry {
-    let tree = tree_with(vec![row("Ann", "r1"), row("Bob", "r2")]);
+    delete_in(vec![row("Ann", "r1"), row("Bob", "r2")], token)
+}
+
+fn delete_in(nodes: Vec<AccessibilityNode>, token: &str) -> RefEntry {
+    let tree = tree_with(nodes);
     super::test_support::capture_by(tree, |entry| {
         entry.identity.retained_object.as_deref() == Some(&format!("token:{token}-delete"))
     })
@@ -141,4 +152,37 @@ fn rows_survive_the_stored_form_and_are_written_once() {
         loaded.get("@e2").unwrap().scope.row[0].name.as_deref(),
         Some("Ann")
     );
+}
+
+#[test]
+fn named_groups_side_by_side_are_rows() {
+    let groups = || vec![group("Ann", "r1"), group("Bob", "r2")];
+    let row_ref = capture(tree_with(groups()), "Ann");
+    assert_eq!(row_ref.identity.role, "group");
+    for entry in [delete_in(groups(), "r1"), row_ref] {
+        assert!(resolve_when_row_reads("Ann", &entry).is_ok());
+        let error = resolve_when_row_reads("NEW", &entry)
+            .err()
+            .expect("the group was reused");
+        assert_eq!(error.code, ErrorCode::StaleRef);
+        assert!(!error.permits_retry_by_default(), "waiting does not help");
+    }
+}
+
+#[test]
+fn a_lone_named_group_may_change_its_name() {
+    let mut unnamed = group("", "r2");
+    unnamed.identity.name = None;
+    let nodes = vec![group("Inbox", "r1"), unnamed, tokened("button", "Add", "a")];
+    let entry = delete_in(nodes, "r1");
+    assert!(entry.scope.row.is_empty());
+    assert!(resolve_when_row_reads("Inbox, 1 unread", &entry).is_ok());
+}
+
+#[test]
+fn a_named_row_is_recorded_before_the_groups_inside_it() {
+    let mut ann = row("Ann", "r1");
+    ann.children = vec![group("Left", "g1"), group("Right", "g2")];
+    let entry = delete_in(vec![ann, row("Bob", "r2")], "g1");
+    assert_eq!(entry.scope.row[0].name.as_deref(), Some("Ann"));
 }
