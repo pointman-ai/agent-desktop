@@ -187,7 +187,7 @@ class Gallery:
                                               stdin=subprocess.PIPE, stdout=subprocess.PIPE)
             self.bystander.stdout.readline()
         self.show_quietly(self.win)
-        GLib.timeout_add(SETTLE_MS, lambda: self.home() or GLib.timeout_add(SETTLE_MS, self.protocol.serve) and False)
+        GLib.timeout_add(SETTLE_MS, self.home, self.protocol.serve)
 
     def show_quietly(self, window):
         if self.x11:  # the window manager gives a new window with this user time no focus
@@ -196,15 +196,28 @@ class Gallery:
                             "_NET_WM_USER_TIME", "32c", "-set", "_NET_WM_USER_TIME", "0"], check=False)
         window.set_visible(True)
 
-    def home(self):
+    def home(self, done):
+        def restore():
+            self.win.set_default_size(*SIZE)
+            if self.x11:
+                xid = str(self.win.get_surface().get_xid())
+                subprocess.run(["xdotool", "windowsize", xid, *map(str, SIZE), "windowmove", xid, *HOME.split()], check=False)
+                self.bystander.stdin.write("\n")
+                self.bystander.stdin.flush()
+            GLib.timeout_add(SETTLE_MS, done)
+
+        def unmaximized(window, _):
+            if not window.is_maximized():
+                window.disconnect(handler)
+                GLib.idle_add(restore)
+
         if self.win.get_surface().get_state() & Gdk.ToplevelState.MINIMIZED:
             self.win.unminimize()
-        self.win.unmaximize()
-        self.win.set_default_size(*SIZE)
-        if self.x11:
-            subprocess.run(f"xdotool windowmove {self.win.get_surface().get_xid()} {HOME}".split(), check=False)
-            self.bystander.stdin.write("\n")
-            self.bystander.stdin.flush()
+        if self.win.is_maximized():
+            handler = self.win.connect("notify::maximized", unmaximized)
+            self.win.unmaximize()
+        else:
+            restore()
 
     def window(self):
         surface = self.win.get_surface()
@@ -249,8 +262,7 @@ class Gallery:
         self.wide.to_start()
         self.protocol.values.clear()
         self.win.set_focus(None)
-        self.home()
-        GLib.timeout_add(SETTLE_MS, done)
+        self.home(done)
 
     def open(self, name, done):
         self.hush()
