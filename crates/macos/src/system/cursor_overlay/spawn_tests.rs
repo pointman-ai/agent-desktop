@@ -172,3 +172,42 @@ fn an_enable_exchange_succeeds_only_when_the_renderer_acknowledges() {
     let _ = std::fs::remove_file(acknowledging);
     let _ = std::fs::remove_file(silent);
 }
+
+#[test]
+fn an_acknowledgement_from_a_renderer_that_has_already_closed_counts() {
+    const CALLERS: usize = 32;
+    const EXCHANGES: usize = 250;
+    let failed = std::sync::Mutex::new(Vec::new());
+    thread::scope(|scope| {
+        for caller in 0..CALLERS {
+            let path = scratch_socket(&format!("fast{caller}"));
+            let listener = UnixListener::bind(&path).unwrap();
+            scope.spawn(move || {
+                for _ in 0..EXCHANGES {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    let mut payload = Vec::new();
+                    stream.read_to_end(&mut payload).unwrap();
+                    stream.write_all(&[1]).unwrap();
+                }
+            });
+            let failed = &failed;
+            scope.spawn(move || {
+                for _ in 0..EXCHANGES {
+                    let stream = UnixStream::connect(&path).unwrap();
+                    let deadline = Deadline::after(10_000).unwrap();
+                    if let Err(error) = exchange(stream, &enable_control(), deadline) {
+                        failed.lock().unwrap().push(error);
+                    }
+                }
+                let _ = std::fs::remove_file(path);
+            });
+        }
+    });
+    let failed = failed.into_inner().unwrap();
+    assert!(
+        failed.is_empty(),
+        "{} failed: {:?}",
+        failed.len(),
+        failed.first()
+    );
+}
