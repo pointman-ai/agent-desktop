@@ -28,7 +28,7 @@ CHOICES = ["Alpha", "Beta", "Gamma"]
 CONTROLS = ("push,check,one,two,tab one,tab two,stepper,slider,choice,field,secret,notes,link,branch,items,fold,off,"
             "late,source,target,tool,menu item,opener,pad,wide,swatch").split(",")
 SURFACES = ["sheet", "alert", "popover", "menu", "twin"]
-HOME, SETTLE_MS = "80 80", 500
+HOME, SIZE, SETTLE_MS = "80 80", (900, 600), 500
 DIALOGS = {"sheet": Gtk.AccessibleRole.DIALOG, "alert": Gtk.AccessibleRole.ALERT_DIALOG}
 HERE = os.path.dirname(os.path.abspath(__file__))
 CSS = b".swatch { background: #C81EC8; }"
@@ -49,7 +49,8 @@ class Gallery:
         self.effect = self.protocol.effect
         self.open_surfaces, self.setters, self.widgets = {}, {}, {}
         self.hushed = 0
-        self.win = Gtk.Window(title="Gallery", decorated=False, default_width=900, default_height=600)
+        self.win = Gtk.Window(title="Gallery", decorated=False)
+        self.win.set_default_size(*SIZE)
         self.win.connect("close-request", lambda *_: os._exit(0))  # the app ends with its window
         self.x11 = isinstance(self.win.get_display(), GdkX11.X11Display)
         self.build()
@@ -198,6 +199,8 @@ class Gallery:
     def home(self):
         if self.win.get_surface().get_state() & Gdk.ToplevelState.MINIMIZED:
             self.win.unminimize()
+        self.win.unmaximize()
+        self.win.set_default_size(*SIZE)
         if self.x11:
             subprocess.run(f"xdotool windowmove {self.win.get_surface().get_xid()} {HOME}".split(), check=False)
             self.bystander.stdin.write("\n")
