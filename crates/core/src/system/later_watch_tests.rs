@@ -17,9 +17,7 @@ fn act(desk: &Desk, fails: bool) -> (Duration, Option<FrontPending>) {
     let (_, _, pending) =
         guarded_deferred(desk, InteractionPolicy::headless(), &lease, watch, |mark| {
             mark.dispatched();
-            if fails {
-                mark.failed();
-            }
+            mark.failed_if(fails);
         })
         .unwrap();
     (started.elapsed(), pending)

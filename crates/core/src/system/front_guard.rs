@@ -30,6 +30,10 @@ const READBACK_POLL: Duration = Duration::from_millis(10);
 /// How often the watcher reads the front. An intrusion is seen within one
 /// poll plus one read, and the give-back follows at once.
 pub(super) const POLL: Duration = Duration::from_millis(10);
+/// How long the front guard keeps watching after a headless action that can
+/// open a window returns: a dialog can take the focus a moment after the
+/// application acknowledges the action.
+pub(crate) const ACTION_SETTLE: Duration = Duration::from_millis(250);
 const READ_BUDGET_MS: u64 = 500;
 
 /// What one guarded command asks of the guard.
@@ -202,9 +206,11 @@ impl DispatchMark {
         let _ = self.at.set(Instant::now());
     }
 
-    /// The command failed, so nobody runs the rest of the watch for it.
-    pub(crate) fn failed(&self) {
-        let _ = self.failed.set(());
+    /// A command that failed settles under the lease: nobody runs the rest of the watch for it.
+    pub(crate) fn failed_if(&self, failed: bool) {
+        if failed {
+            let _ = self.failed.set(());
+        }
     }
 
     /// The process the command turned out to act on, known once it returns: a

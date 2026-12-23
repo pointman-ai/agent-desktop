@@ -1,6 +1,5 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
-mod answer_first;
 mod batch;
 mod cli;
 mod cli_args;
@@ -121,7 +120,7 @@ fn run() -> ExitCode {
         cmd_name,
         cli_args::stdin::redact_result(execute(cli, cmd), stdin),
     );
-    answer_first::finish(&later, &build_adapter());
+    dispatch::answer_first::finish(&later, &build_adapter());
     code
 }
 

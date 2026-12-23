@@ -64,7 +64,9 @@ pub(crate) fn dispatch_deferred(
     Option<PendingWitness>,
     Option<FrontPending>,
 ) {
-    match crate::actions::post_action::execute_verified_deferred(adapter, handle, request, lease) {
+    match crate::actions::post_action::execute_verified_deferred(
+        adapter, handle, request, lease, true,
+    ) {
         Ok((result, witness, front)) => (Ok(result), witness, front),
         Err(error) => (Err(error), None, None),
     }
