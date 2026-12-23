@@ -95,6 +95,18 @@ fn a_cursor_that_fell_behind_skips_to_the_newest_target() {
 }
 
 #[test]
+fn a_travel_someone_waits_on_skips_the_moves_nobody_does() {
+    let mut fixture = Fixture::open("clear");
+    for phase in [CursorPhase::Travel, CursorPhase::Effect] {
+        assert!(acknowledged(fixture.send(&present(1.0, phase, true))));
+    }
+    let waits = fixture.send(&present(2.0, CursorPhase::Travel, false));
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(fixture.drawn(), [(2.0, CursorPhase::Travel)]);
+    drop(waits);
+}
+
+#[test]
 fn a_control_someone_waits_on_is_never_skipped() {
     let mut fixture = Fixture::open("keep");
     let waits = fixture.send(&present(1.0, CursorPhase::Travel, false));

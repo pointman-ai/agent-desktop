@@ -66,7 +66,7 @@ impl Inbox {
     fn keep(&mut self, delivery: Delivery) {
         match delivery {
             Ok((control, stream)) => {
-                if control.is_no_wait() && control.is_travel() {
+                if control.is_travel() {
                     self.waiting.retain(|(earlier, _)| !earlier.is_no_wait());
                 }
                 self.waiting.push_back((control, stream));
