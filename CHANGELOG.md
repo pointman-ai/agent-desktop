@@ -5,6 +5,8 @@
 ### Bug Fixes
 
 * **Selecting files in Finder** (macOS): a click on a file in a background Finder window, in icon or list view, now selects it. 1.4.1-pointman.3 named the icon or the text inside the item, which Finder refuses or ignores. ([#13](https://github.com/pointman-ai/agent-desktop/pull/13))
+* **Finder's column view** (macOS): a snapshot of a Finder window in column view now reaches the open folder in the last column, and a click on a file or folder in a column selects it. The snapshot stopped at its 3 s limit; it reads only the items on screen, with each list's full count. ([#15](https://github.com/pointman-ai/agent-desktop/pull/15))
+* **Covered windows whose page hasn't been drawn** (macOS): a covered Electron window that has never drawn its page is now reported in under a second, as `ACTION_FAILED` with `details.kind: page_not_drawn`. It used to end in `TIMEOUT`. A browser's window still answers, with `complete: false` and `page_may_be_missing: true`. Waits keep polling until the window is shown. ([#14](https://github.com/pointman-ai/agent-desktop/pull/14))
 
 ## [1.4.1-pointman.3](https://github.com/pointman-ai/agent-desktop/compare/v1.4.1-pointman.2...v1.4.1-pointman.3) (2026-12-23)
 
