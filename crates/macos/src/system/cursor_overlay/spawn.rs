@@ -275,12 +275,6 @@ fn exchange(
     if !control.expects_acknowledgement() {
         return Ok(true);
     }
-    stream
-        .shutdown(std::net::Shutdown::Write)
-        .map_err(|error| {
-            AdapterError::internal("Could not finish the cursor overlay control")
-                .with_platform_detail(error.to_string())
-        })?;
     let remaining = deadline.remaining();
     let budget = if remaining.is_zero() {
         return Err(AdapterError::internal(
@@ -295,6 +289,12 @@ fn exchange(
         AdapterError::internal("Could not bound the cursor overlay acknowledgement")
             .with_platform_detail(error.to_string())
     })?;
+    stream
+        .shutdown(std::net::Shutdown::Write)
+        .map_err(|error| {
+            AdapterError::internal("Could not finish the cursor overlay control")
+                .with_platform_detail(error.to_string())
+        })?;
     let mut acknowledgement = [0_u8; 1];
     match stream.read_exact(&mut acknowledgement) {
         Ok(()) => Ok(true),
