@@ -62,7 +62,7 @@ pub(crate) fn resolve_saved_ref_landing(
     }
     match adapter.resolve_element_strict(entry, deadline) {
         Ok(handle) => {
-            crate::actionability::live::verify_grid_cell_handle(adapter, entry, &handle, deadline)?;
+            crate::actionability::live::verify_reused_slot(adapter, entry, &handle, deadline)?;
             Ok((handle, RefLanding::Original))
         }
         Err(error) if is_dead_element_token(&error) => {
@@ -339,6 +339,10 @@ mod label_tests;
 #[cfg(test)]
 #[path = "saved_ref_token_tests.rs"]
 mod token_tests;
+
+#[cfg(test)]
+#[path = "ref_capture_row_tests.rs"]
+mod row_tests;
 
 #[cfg(test)]
 #[path = "resolve_saved_ref_test_support.rs"]

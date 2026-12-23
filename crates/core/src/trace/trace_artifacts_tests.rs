@@ -68,6 +68,7 @@ pub(super) fn entry(pid: u32) -> RefEntry {
             path_is_absolute: false,
             path: smallvec::SmallVec::new(),
             chain: Default::default(),
+            row: Default::default(),
         },
     }
 }

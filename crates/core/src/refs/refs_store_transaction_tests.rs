@@ -38,6 +38,7 @@ fn entry(name: &str, root_ref: Option<&str>) -> crate::RefEntry {
             path_is_absolute: root_ref.is_some(),
             path: smallvec::SmallVec::new(),
             chain: Default::default(),
+            row: Default::default(),
         },
     }
 }

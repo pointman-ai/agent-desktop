@@ -134,6 +134,7 @@ fn save_off_display_ref() -> String {
             path_is_absolute: false,
             path: smallvec::SmallVec::new(),
             chain: Default::default(),
+            row: Default::default(),
         },
     });
     let snapshot_id = store.save_new_snapshot(&refmap).unwrap();

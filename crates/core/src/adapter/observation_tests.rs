@@ -69,6 +69,7 @@ fn entry() -> RefEntry {
             path_is_absolute: false,
             path: Default::default(),
             chain: Default::default(),
+            row: Default::default(),
         },
     }
 }

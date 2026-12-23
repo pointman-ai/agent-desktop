@@ -173,6 +173,7 @@ pub(crate) fn minimal_ref_entry(role: &str, name: Option<&str>) -> crate::RefEnt
             path_is_absolute: false,
             path: crate::refs::RefPath::default(),
             chain: Default::default(),
+            row: Default::default(),
         },
     }
 }

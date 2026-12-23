@@ -65,7 +65,7 @@ impl WireScopeBudget {
 }
 
 /// The stored form of a `RefMap`. Each distinct scope chain is written once in
-/// `chains`, and `chain_of` maps a ref id to its chain's index. Refmaps saved
+/// `chains`; `chain_of` and `row_of` map a ref id to the index of its chain and of its row. Refmaps saved
 /// before this form carry their chains inline on the entries and still load.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct RefMapWire {
@@ -75,49 +75,55 @@ pub(crate) struct RefMapWire {
     chains: Vec<ScopeChain>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     chain_of: BTreeMap<String, usize>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    row_of: BTreeMap<String, usize>,
 }
 
 impl From<RefMap> for RefMapWire {
     fn from(map: RefMap) -> Self {
         let RefMap { mut inner, counter } = map;
-        let mut chains: Vec<ScopeChain> = Vec::new();
-        let mut index_by_ptr: HashMap<(usize, usize), usize> = HashMap::new();
-        let mut index_by_value: HashMap<ScopeChain, usize> = HashMap::new();
+        let mut table = ChainTable::default();
         let mut chain_of = BTreeMap::new();
+        let mut row_of = BTreeMap::new();
         for (ref_id, entry) in inner.iter_mut() {
-            if entry.scope.chain.is_empty() {
-                continue;
+            if let Some(index) = table.take(&mut entry.scope.chain) {
+                chain_of.insert(ref_id.clone(), index);
             }
-            let chain = std::mem::take(&mut entry.scope.chain);
-            let ptr_key = chain.ptr_key();
-            let known = ptr_key
-                .and_then(|key| index_by_ptr.get(&key).copied())
-                .or_else(|| index_by_value.get(&chain).copied());
-            let index = match known {
-                Some(index) => {
-                    if let Some(key) = ptr_key {
-                        index_by_ptr.insert(key, index);
-                    }
-                    index
-                }
-                None => {
-                    let index = chains.len();
-                    if let Some(key) = ptr_key {
-                        index_by_ptr.insert(key, index);
-                    }
-                    index_by_value.insert(chain.clone(), index);
-                    chains.push(chain);
-                    index
-                }
-            };
-            chain_of.insert(ref_id.clone(), index);
+            if let Some(index) = table.take(&mut entry.scope.row) {
+                row_of.insert(ref_id.clone(), index);
+            }
         }
         Self {
             inner,
             counter,
-            chains,
+            chains: table.chains,
             chain_of,
+            row_of,
         }
+    }
+}
+
+#[derive(Default)]
+struct ChainTable {
+    chains: Vec<ScopeChain>,
+    by_ptr: HashMap<(usize, usize), usize>,
+    by_value: HashMap<ScopeChain, usize>,
+}
+
+impl ChainTable {
+    /// Moves `chain` into the table, once per distinct chain, and answers its index.
+    fn take(&mut self, chain: &mut ScopeChain) -> Option<usize> {
+        let chain = std::mem::take(chain);
+        let key = chain.ptr_key()?;
+        if let Some(index) = self.by_ptr.get(&key) {
+            return Some(*index);
+        }
+        let index = *self.by_value.entry(chain.clone()).or_insert_with(|| {
+            self.chains.push(chain);
+            self.chains.len() - 1
+        });
+        self.by_ptr.insert(key, index);
+        Some(index)
     }
 }
 
@@ -130,6 +136,7 @@ impl TryFrom<RefMapWire> for RefMap {
             counter,
             chains,
             chain_of,
+            row_of,
         } = wire;
         let mut budget = WireScopeBudget::new();
         let mut shared_chains = Vec::with_capacity(chains.len());
@@ -145,6 +152,11 @@ impl TryFrom<RefMapWire> for RefMap {
             let chain = shared_chains.get(index).ok_or(MISSING_CHAIN)?;
             let entry = inner.get_mut(&ref_id).ok_or(MISSING_CHAIN)?;
             entry.scope.chain = chain.clone();
+        }
+        for (ref_id, index) in row_of {
+            let row = shared_chains.get(index).ok_or(MISSING_CHAIN)?;
+            let entry = inner.get_mut(&ref_id).ok_or(MISSING_CHAIN)?;
+            entry.scope.row = row.clone();
         }
         Ok(Self { inner, counter })
     }
