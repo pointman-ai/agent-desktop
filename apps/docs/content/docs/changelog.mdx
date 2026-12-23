@@ -6,6 +6,18 @@ description: Release history of agent-desktop, from the GitHub releases and CHAN
 
 Every release of agent-desktop, newest first. The same history is in [CHANGELOG.md](https://github.com/vercel-labs/agent-desktop/blob/main/CHANGELOG.md) and on [GitHub Releases](https://github.com/vercel-labs/agent-desktop/releases).
 
+## [1.4.1-pointman.1](https://github.com/pointman-ai/agent-desktop/releases/tag/v1.4.1-pointman.1) (2026-12-23)
+
+The first release of this fork: upstream's 1.4.1 with the changes below. It is published on GitHub only, not on npm.
+
+### New Features
+
+* **A cursor that actions don't wait for** (macOS): `cursor-overlay enable --no-wait` shows the cursor travelling to each target while the action goes ahead. ([#1](https://github.com/pointman-ai/agent-desktop/pull/1))
+
+### Bug Fixes
+
+* **Reused rows** (macOS and Linux GTK apps): a ref taken in a named row, cell, or group used as a row is `STALE_REF`, with `details.reason: row_changed`, once the app has put something else in it. It used to act on the new row. ([#2](https://github.com/pointman-ai/agent-desktop/pull/2))
+
 ## [1.4.1](https://github.com/vercel-labs/agent-desktop/compare/v1.4.0...v1.4.1) (2026-12-09)
 
 ### New Features
