@@ -234,8 +234,9 @@ class Gallery(QMainWindow):
     def set(self, control, value="", done=None):
         if done is None:  # the request had no value
             value, done = "", value
-        if control == "late" and value not in ("shown", "hidden"):
-            self.late.setEnabled({"enabled": True, "disabled": False}[value])
+        if control == "late":
+            apply = self.late.setVisible if value in ("shown", "hidden") else self.late.setEnabled
+            apply({"shown": True, "hidden": False, "enabled": True, "disabled": False}[value])
             return done()
         self.settling = True
         if control == "focus":
@@ -243,8 +244,6 @@ class Gallery(QMainWindow):
             {**self.widgets, **tabs, "branch": self.tree}[value].setFocus()
         elif control == "window":
             {"front": lambda: (self.raise_(), self.activateWindow())}[value]()
-        elif control == "late":
-            self.late.setVisible(value == "shown")
         else:
             self.restore(control, value)
         self.settle(done)
