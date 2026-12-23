@@ -78,7 +78,7 @@ mod imp {
 
     use crate::tree::AXElement;
 
-    use super::super::selection_write::write_and_read_back;
+    use super::super::{listed_member, selection_write::write_and_read_back};
     use super::{SELECTED, SELECTION_ATTRIBUTES};
 
     const MAX_ANCESTOR_WALK: usize = 6;
@@ -149,21 +149,27 @@ mod imp {
     }
 
     /// Climbs from the target because the clickable label is usually a
-    /// descendant of the selectable row.
+    /// descendant of the selectable row. A collection's section is passed over:
+    /// the member stays the item it lists.
     fn climb_to_selectable_ancestor(
         element: &AXElement,
         deadline: Deadline,
     ) -> Result<DeliveryOutcome, AdapterError> {
         let mut member = element.clone();
+        let mut container = element.clone();
         for _ in 0..MAX_ANCESTOR_WALK {
-            let Some(parent) = parent_of(&member, deadline) else {
+            let Some(parent) = parent_of(&container, deadline) else {
                 return Ok(DeliveryOutcome::NotDelivered);
             };
             let outcome = select_member_in_container(&parent, &member, deadline)?;
             if outcome != DeliveryOutcome::NotDelivered {
                 return Ok(outcome);
             }
-            member = parent;
+            container = parent;
+            if listed_member::is_section(&container, deadline) {
+                continue;
+            }
+            member = container.clone();
             let direct = select_member_directly(&member, deadline)?;
             if direct != DeliveryOutcome::NotDelivered {
                 return Ok(direct);
@@ -214,7 +220,7 @@ mod imp {
                 return Ok(DeliveryOutcome::Satisfied);
             }
             match super::first_delivered(
-                selection_candidates(container, member, deadline),
+                selection_candidates(container, member, attribute, deadline),
                 |candidate| write_selection(container, &candidate, attribute, deadline),
             ) {
                 Ok(DeliveryOutcome::NotDelivered) => {}
@@ -237,6 +243,7 @@ mod imp {
     fn selection_candidates(
         container: &AXElement,
         member: &AXElement,
+        attribute: &str,
         deadline: Deadline,
     ) -> Vec<AXElement> {
         let mut candidates = vec![member.clone()];
@@ -250,7 +257,7 @@ mod imp {
                 _ => break,
             }
         }
-        candidates
+        listed_member::worth_writing(candidates, attribute, deadline)
     }
 
     fn write_selection(
