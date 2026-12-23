@@ -198,6 +198,19 @@ still a member of the live window tree and asserts that it is only in the tree
 at `initial`; `quit` exits. Drive the fixture with raw Agent Desktop commands
 between stages; the probe never mutates anything.
 
+## Collection selection fixture
+
+`collection_selection_fixture.swift` creates an owned background window named
+`AD Reliability Collection Selection` with an AppKit collection view of three
+items. Compile it with
+`swiftc tests/real-apps/collection_selection_fixture.swift -o /tmp/ad-collection-fixture`
+and run it directly; it logs `READY pid=<PID>`. Each item draws a picture that
+advertises `AXOpen`, as a file icon in Finder does, but the collection selects
+only the item around it: a selection write that names the picture is accepted
+and changes nothing. A headless `click` on the image `Second` must be
+`delivered_verified` and log `MUTATION selected Second`, and must never log
+`MUTATION opened`. Close only the printed PID with `kill -TERM PID`.
+
 ## Selection delivery fixture
 
 `selection_delivery_fixture.swift` creates an owned background window named
