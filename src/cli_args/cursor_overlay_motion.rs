@@ -44,6 +44,12 @@ pub(crate) struct CursorOverlayMotionArgs {
         help = "Run headless actions while the cursor is still being drawn (macOS)"
     )]
     pub no_wait: bool,
+    #[arg(
+        long,
+        conflicts_with_all = ["travel_ms", "bow", "overshoot", "tremor", "motion_seed"],
+        help = "Fold the cursor into a dot, dart to the target and open again, in 300 ms (macOS)"
+    )]
+    pub dot_dash: bool,
 }
 
 impl CursorOverlayMotionArgs {
@@ -66,6 +72,7 @@ impl CursorOverlayMotionArgs {
         }
         motion.set_seed(self.motion_seed);
         motion.set_no_wait(self.no_wait);
+        motion.set_dot_dash(self.dot_dash);
         motion
     }
 }

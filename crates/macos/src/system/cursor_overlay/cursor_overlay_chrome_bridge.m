@@ -133,6 +133,47 @@ static CAShapeLayer *ADRing(CGFloat radius, BOOL filled) {
     return layer;
 }
 
+/// The dot the cursor folds into while it dashes, drawn on the arrow's tip.
+CAShapeLayer *ADDotLayer(CGPoint position) {
+    CAShapeLayer *dot = [CAShapeLayer layer];
+    CGPathRef circle = CGPathCreateWithEllipseInRect(CGRectMake(-8.0, -8.0, 16.0, 16.0), NULL);
+    dot.path = circle;
+    CGPathRelease(circle);
+    dot.position = position;
+    dot.lineWidth = 1.5;
+    dot.shadowColor = NSColor.blackColor.CGColor;
+    dot.shadowOpacity = 0.32;
+    dot.shadowRadius = 5.0;
+    dot.shadowOffset = CGSizeMake(2.5, -3.0);
+    dot.hidden = YES;
+    ADFreezeLayer(dot);
+    return dot;
+}
+
+void ADDotTint(CAShapeLayer *dot) {
+    dot.fillColor = ADColor(ADStyle()->fill, 1.0);
+    dot.strokeColor = ADColor(ADStyle()->rim, 1.0);
+}
+
+/// Draws the arrow at `arrow` of its size and the dot at `dotSize`, both stretched by `pull`
+/// along `angle`, which runs clockwise while the layer's own angles run the other way. A
+/// custom cursor image hides the arrow and has no dot.
+void ADPointerShape(CALayer *pointer, CALayer *dot, double arrow, double dotSize, double pull,
+                    double angle) {
+    double size = ADStyle()->size;
+    CATransform3D stretch = CATransform3DMakeScale(1.0 + pull, 1.0 - pull * 0.3, 1.0);
+    CATransform3D along = CATransform3DConcat(
+        stretch, CATransform3DMakeRotation(-angle, 0.0, 0.0, 1.0));
+    CATransform3D upright = CATransform3DConcat(
+        CATransform3DMakeScale(size * arrow, size * arrow, 1.0),
+        CATransform3DMakeRotation(angle, 0.0, 0.0, 1.0));
+    pointer.opacity = arrow > 0.02 ? 1.0 : 0.0;
+    pointer.transform = CATransform3DConcat(upright, along);
+    dot.hidden = pointer.hidden || dotSize <= 0.02;
+    dot.transform = CATransform3DConcat(
+        CATransform3DMakeScale(size * dotSize, size * dotSize, 1.0), along);
+}
+
 NSWindow *ADRippleWindow(void) {
     NSWindow *window = ADWindow(NSMakeRect(0.0, 0.0, ADRippleSize, ADRippleSize));
     window.level = ADEffectLevel;
