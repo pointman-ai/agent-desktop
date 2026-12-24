@@ -24,6 +24,13 @@ roles_present="$(json_field "$hint_json" data.roles_present)"
 assert "absent role returns roles_present hint" "$([ -n "$roles_present" ] && echo 1 || echo 0)" \
     "roles_present=${roles_present:0:100}"
 
+radio_text_json="$("$bin" find --app "$app" --text primary-button 2>/dev/null)"
+radio_text_ok="$(json_field "$radio_text_json" ok)"
+radio_text_matches="$(json_field "$radio_text_json" data.total_matches)"
+assert "find by text works beside a radio group whose value is one of its buttons" \
+    "$([ "$radio_text_ok" = "True" ] && [ "${radio_text_matches:-0}" -ge 1 ] && echo 1 || echo 0)" \
+    "ok=$radio_text_ok matches=$radio_text_matches"
+
 note "Exact find namespace survives later observations"
 require_target namespaced_target button primary-button
 namespace_ref="$(target_ref "$namespaced_target")"

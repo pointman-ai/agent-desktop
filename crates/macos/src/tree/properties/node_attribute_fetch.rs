@@ -19,6 +19,7 @@ mod imp {
             properties::node_control_states::NodeControlStates,
             properties::node_identifiers::NodeIdentifiers,
             properties::node_semantic_states::NodeSemanticStates,
+            properties::value_slot,
         },
     };
     use accessibility_sys::{
@@ -187,26 +188,13 @@ mod imp {
                         },
                     );
                 } else if let Some(values) = created_cf_array(value_result) {
-                    let mut absent_value = false;
-                    match values.into_iter().next() {
-                        Some(item) if node_attribute_decode::is_null(&item) => absent_value = true,
-                        Some(item) => {
-                            if let Some(error) = node_attribute_decode::slot_error(&item) {
-                                status.record_native_slot_error(VALUE, error);
-                                absent_value = error == accessibility_sys::kAXErrorNoValue;
-                            } else {
-                                match node_attribute_decode::text(VALUE, &item, usage) {
-                                    Some(value) if value.complete => {
-                                        texts[VALUE] = Some(value.value)
-                                    }
-                                    Some(_) => status.record_truncated(VALUE),
-                                    None => status.record_slot_error(VALUE, kAXErrorFailure),
-                                }
-                            }
-                        }
-                        None => status.record_slot_error(VALUE, kAXErrorFailure),
-                    }
-                    if absent_value
+                    let slot = value_slot::read_value_slot(
+                        values.into_iter().next().as_deref(),
+                        usage,
+                        &mut status,
+                    );
+                    texts[VALUE] = slot.text;
+                    if slot.absent
                         && crate::tree::properties::empty_text::eligible(
                             role.as_deref(),
                             subrole.as_deref(),
