@@ -1,6 +1,6 @@
 use crate::{
     AppError,
-    actions::action::Action,
+    actions::{action::Action, page_origin::PageOrigin},
     adapter::PlatformAdapter,
     commands::helpers::{RefArgs, execute_ref_action_with_context},
     context::CommandContext,
@@ -11,6 +11,7 @@ pub struct SetValueArgs {
     pub ref_id: String,
     pub value: String,
     pub timeout_ms: Option<u64>,
+    pub only_on: Option<String>,
 }
 
 pub fn execute(
@@ -18,7 +19,19 @@ pub fn execute(
     adapter: &dyn PlatformAdapter,
     context: &CommandContext,
 ) -> Result<Value, AppError> {
-    let request = context.request_base(Action::SetValue(args.value));
+    let only_on = args
+        .only_on
+        .map(|url| {
+            PageOrigin::parse(&url).ok_or_else(|| {
+                AppError::invalid_input(
+                    "--only-on needs a site's address, such as https://shop.example",
+                )
+            })
+        })
+        .transpose()?;
+    let request = context
+        .request_base(Action::SetValue(args.value))
+        .with_only_on(only_on);
     execute_ref_action_with_context(
         RefArgs {
             ref_id: args.ref_id,

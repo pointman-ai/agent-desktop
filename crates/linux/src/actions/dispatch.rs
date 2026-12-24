@@ -169,10 +169,10 @@ pub(crate) fn execute_action(
     request: ActionRequest,
     lease: &InteractionLease,
 ) -> Result<ActionResult, AdapterError> {
-    let deadline = lease.deadline();
+    request.refuse_unread_page()?;
     super::foreground::observed(
         request.policy,
-        || crate::system::focus::focus_front::read_front(deadline),
+        || crate::system::focus::focus_front::read_front(lease.deadline()),
         crate::system::focus::focus_front::give_back_count,
         || run_action(bus, caps, handle, request, lease),
     )

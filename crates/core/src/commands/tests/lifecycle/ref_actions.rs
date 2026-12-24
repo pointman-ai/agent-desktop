@@ -125,6 +125,7 @@ fn set_value_toggle_check_and_uncheck_report_the_state_they_read_back() {
             ref_id: a.ref_id,
             value: "hello".into(),
             timeout_ms: None,
+            only_on: None,
         };
         set_value::execute(args, s, c)
     };

@@ -1,6 +1,7 @@
 use crate::Point;
 use crate::actions::action::Action;
 use crate::actions::interaction_policy::InteractionPolicy;
+use crate::actions::page_origin::PageOrigin;
 use crate::actions::typing_mode::TypingMode;
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +17,10 @@ pub struct ActionRequest {
     pub(crate) expected_process: Option<crate::ProcessIdentity>,
     #[serde(skip)]
     pub typing_mode: TypingMode,
+    /// The one site whose page may be written to. An adapter that cannot read
+    /// a page's address refuses the request (`refuse_unread_page`).
+    #[serde(skip)]
+    pub only_on: Option<PageOrigin>,
 }
 
 impl ActionRequest {
@@ -32,6 +37,7 @@ impl ActionRequest {
             verified_point: None,
             expected_process: None,
             typing_mode: TypingMode::default(),
+            only_on: None,
         }
     }
 
@@ -43,6 +49,7 @@ impl ActionRequest {
             verified_point: None,
             expected_process: None,
             typing_mode: TypingMode::default(),
+            only_on: None,
         }
     }
 
@@ -54,12 +61,26 @@ impl ActionRequest {
             verified_point: None,
             expected_process: None,
             typing_mode: TypingMode::default(),
+            only_on: None,
         }
     }
 
     pub fn with_typing_mode(mut self, typing_mode: TypingMode) -> Self {
         self.typing_mode = typing_mode;
         self
+    }
+
+    pub fn with_only_on(mut self, origin: Option<PageOrigin>) -> Self {
+        self.only_on = origin;
+        self
+    }
+
+    /// For an adapter that cannot tell which page an element is in.
+    pub fn refuse_unread_page(&self) -> Result<(), crate::AdapterError> {
+        match &self.only_on {
+            Some(origin) => Err(origin.refusal(None)),
+            None => Ok(()),
+        }
     }
 
     pub fn with_timeout_ms(mut self, timeout_ms: Option<u64>) -> Self {

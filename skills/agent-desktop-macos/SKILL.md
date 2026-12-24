@@ -62,6 +62,8 @@ symlink resolves to the file macOS records the grant against). Automation may re
 - A table cell carries its grid address in `native_id` (kind `grid_cell`, for example `B7`), or its own identifier when
   it has one; the address finds it either way. Get one cell with `find --role cell --native-id B7 --root '<table ref>'`.
   A cell that spans several rows or columns has no address.
+- `set-value <ref> --only-on https://shop.example --stdin` writes only if the web page or frame holding the field is on
+  that site (same scheme, host and port). Otherwise, or when the page gives no address: `POLICY_DENIED`, nothing written.
 - `set-value` and `clear` on a table cell that lists `SetValue` write its value directly when the cell takes one. Any
   other cell is written through its own editor and committed with Return, without activating the app. Text and Return go
   only to that editor. An application that moves a value into an editor of its own, as a spreadsheet does with a formula
