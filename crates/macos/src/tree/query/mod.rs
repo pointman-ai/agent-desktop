@@ -9,6 +9,7 @@ pub(crate) mod child_source;
 pub(crate) mod child_source_availability;
 mod evidence_fields;
 mod lazy_section;
+pub(crate) mod list_selection;
 pub(crate) mod long_list;
 mod node_evidence;
 pub(crate) mod node_read;

@@ -26,6 +26,7 @@ fn ctx_with(window_bounds: Option<Rect>, is_secure_text: bool) -> StateReaderCon
         focused: None,
         window_bounds,
         is_secure_text,
+        selected_by_list: false,
     }
 }
 

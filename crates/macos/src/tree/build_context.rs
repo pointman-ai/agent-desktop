@@ -6,6 +6,8 @@ use super::AXElement;
 pub(crate) struct TreeBuildContext {
     pub(crate) focused: Option<AXElement>,
     pub(crate) window_bounds: Option<Rect>,
+    /// What the lists above the element being read report as selected.
+    pub(crate) selection: super::query::list_selection::ListSelection,
     include_bounds: bool,
 }
 
@@ -27,6 +29,7 @@ impl TreeBuildContext {
         Ok(Self {
             focused,
             window_bounds: None,
+            selection: Default::default(),
             include_bounds,
         })
     }
@@ -35,6 +38,7 @@ impl TreeBuildContext {
         Self {
             focused: None,
             window_bounds: None,
+            selection: Default::default(),
             include_bounds,
         }
     }
@@ -43,6 +47,7 @@ impl TreeBuildContext {
         Self {
             focused: self.focused.clone(),
             window_bounds: window_bounds.or(self.window_bounds),
+            selection: self.selection.clone(),
             include_bounds: self.include_bounds,
         }
     }

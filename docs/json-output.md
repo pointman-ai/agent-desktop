@@ -61,6 +61,9 @@ has them in `details`. So a match that is missing, or gone, is only known to be 
 and read again to see other items. `select` on such a list looks at the items on screen too: a miss is
 `ELEMENT_NOT_FOUND` with `details.kind: "select_item_not_on_screen"`. The fields are omitted otherwise.
 
+On macOS the `selected` state also comes from the list that holds an item, for items that don't report it themselves. A
+list is asked for at most 128 selected items, unless all of a long list's items are selected.
+
 Version 2.1 replaces the 2.0 `error.retry_command` string with the structured
 `error.recovery` object and adds `error.disposition`. Consumers must select a
 recovery strategy from `recovery.strategy` only when `disposition.retry` is

@@ -163,6 +163,14 @@ impl LongList for NativeList<'_> {
     }
 }
 
+/// How many children an element has, or 0 when it can't say.
+#[cfg(target_os = "macos")]
+pub(crate) fn child_count(element: &AXElement, deadline: agent_desktop_core::Deadline) -> usize {
+    NativeList::new(element, None, 0.into(), deadline)
+        .count("AXChildren")
+        .total_count
+}
+
 /// Whether an element is a list in the scroll areas of an `AXBrowser`. `None`
 /// when a read on the way up fails.
 #[cfg(target_os = "macos")]

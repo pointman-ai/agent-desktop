@@ -7,6 +7,8 @@ pub(crate) struct StateReaderContext<'a> {
     pub focused: Option<&'a AXElement>,
     pub window_bounds: Option<Rect>,
     pub is_secure_text: bool,
+    /// The list that holds the element reports it as selected.
+    pub selected_by_list: bool,
 }
 
 pub(crate) fn states_from_element(
@@ -43,7 +45,7 @@ pub(crate) fn states_from_element(
     }
     let chosen_by_value =
         reports_selection_as_value(role) && value_is_checked(attrs.value.as_deref());
-    if attrs.states.control.selected == Some(true) || chosen_by_value {
+    if attrs.states.control.selected == Some(true) || chosen_by_value || ctx.selected_by_list {
         states.push(state::SELECTED.into());
     }
     if attrs.states.semantic.hidden == Some(true) {

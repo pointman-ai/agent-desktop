@@ -15,6 +15,7 @@ pub(crate) struct FakeList {
     pub(crate) tail: usize,
     pub(crate) on_screen: usize,
     pub(crate) budget: usize,
+    pub(crate) selected: usize,
     pub(crate) built: Cell<usize>,
     pub(crate) whole_reads: RefCell<Vec<String>>,
 }
@@ -26,6 +27,7 @@ pub(crate) fn failing(fails: &'static str) -> FakeList {
         tail: 0,
         on_screen: SHOWN,
         budget: 4_096,
+        selected: 0,
         built: Cell::new(0),
         whole_reads: RefCell::default(),
     }
@@ -62,6 +64,12 @@ impl LongList for FakeList {
         if self.failed(&format!("count {attribute}")) {
             return ChildRead::empty(false);
         }
+        if attribute == "AXSelectedChildren" {
+            return ChildRead {
+                total_count: self.selected,
+                ..ChildRead::empty(true)
+            };
+        }
         let tail = if attribute == "AXChildren" {
             self.tail
         } else {
@@ -80,6 +88,15 @@ impl LongList for FakeList {
         if self.failed(&format!("no {attribute}")) || self.failed(&format!("without {attribute}")) {
             return ChildRead {
                 source_availability: ChildSourceAvailability::Unavailable,
+                ..ChildRead::empty(true)
+            };
+        }
+        if attribute == "AXSelectedChildren" {
+            let read = self.selected.min(self.budget);
+            self.built.set(self.built.get() + read);
+            return ChildRead {
+                elements: (FIRST..FIRST + read).map(item).collect(),
+                total_count: self.selected,
                 ..ChildRead::empty(true)
             };
         }

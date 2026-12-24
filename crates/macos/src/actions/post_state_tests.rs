@@ -93,7 +93,7 @@ fn element_state_from_attrs_includes_offscreen_when_window_bounds_supplied() {
         height: 50.0,
     };
 
-    let state = element_state_from_attrs(&el, attrs, "button".into(), Some(window)).unwrap();
+    let state = element_state_from_attrs(&el, attrs, "button".into(), Some(window), false).unwrap();
 
     assert!(
         state
@@ -112,7 +112,7 @@ fn element_state_from_attrs_omits_offscreen_without_window_bounds() {
         height: 10.0,
     });
 
-    let state = element_state_from_attrs(&el, attrs, "button".into(), None).unwrap();
+    let state = element_state_from_attrs(&el, attrs, "button".into(), None, false).unwrap();
 
     assert!(
         !state
@@ -142,7 +142,7 @@ fn secure_subrole_never_exposes_its_value() {
     attrs.subrole = Some("AXSecureTextField".into());
     attrs.value = Some("secret".into());
 
-    let state = element_state_from_attrs(&el, attrs, "textfield".into(), None).unwrap();
+    let state = element_state_from_attrs(&el, attrs, "textfield".into(), None, false).unwrap();
 
     assert_eq!(state.value, None);
 }
@@ -175,7 +175,7 @@ fn complete_visibility_evidence_does_not_require_an_expanded_attribute() {
         });
         attrs.states.semantic.hidden = hidden_state(None, &canonical);
         let state =
-            element_state_from_attrs(&el, attrs, "menubutton".into(), Some(bounds)).unwrap();
+            element_state_from_attrs(&el, attrs, "menubutton".into(), Some(bounds), false).unwrap();
         assert_eq!(state.hidden, Some(hidden));
         assert_eq!(state.offscreen, Some(false));
         assert!(!states_are_complete(&state, false));
