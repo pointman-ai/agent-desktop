@@ -8,6 +8,7 @@ pub(crate) fn activation_required(
     pid: i32,
     process_instance: &str,
     evidence: super::renderer_evidence::RendererEvidence,
+    draws_pages: impl FnOnce() -> bool,
     deadline: Deadline,
 ) -> Result<bool, AdapterError> {
     if !crate::system::process::process_identity::matches_instance(pid, process_instance)? {
@@ -21,13 +22,19 @@ pub(crate) fn activation_required(
     let application = super::element_for_pid(pid);
     activation_needed(
         evidence,
+        draws_pages,
         |attribute| attribute_supported(&application, attribute, deadline),
         |attribute| super::surface_read::boolean(&application, attribute, deadline),
     )
 }
 
+/// `draws_pages` says whether the application is known to show web pages. A
+/// browser can have native scroll areas and lists of its own beside the page,
+/// so there they don't make the window a native one. Its switch can be read
+/// back, so it is asked for once, however little of the tree was walked.
 fn activation_needed(
     evidence: RendererEvidence,
+    draws_pages: impl FnOnce() -> bool,
     supported: impl FnMut(&str) -> Result<bool, AdapterError>,
     mut enabled: impl FnMut(&str) -> Result<Option<bool>, AdapterError>,
 ) -> Result<bool, AdapterError> {
@@ -44,7 +51,7 @@ fn activation_needed(
     }
     let enabled = enabled(attribute)?;
     if !web_surface {
-        return Ok(enabled == Some(false) && absence_proven && !native_content);
+        return Ok(enabled == Some(false) && ((absence_proven && !native_content) || draws_pages()));
     }
     Ok(enabled.map_or(attribute == ENHANCED, |enabled| !enabled))
 }
@@ -143,6 +150,7 @@ mod tests {
         assert!(
             !activation_needed(
                 evidence,
+                || false,
                 |attribute| Ok(attribute == ENHANCED),
                 |_| Ok(Some(false)),
             )
@@ -155,11 +163,35 @@ mod tests {
         assert!(
             activation_needed(
                 ev(false, true),
+                || false,
                 |attribute| Ok(attribute == ENHANCED),
                 |_| Ok(Some(false)),
             )
             .unwrap()
         );
+    }
+
+    #[test]
+    fn a_browser_is_activated_whatever_native_content_or_depth_was_seen() {
+        for (enabled, expected) in [(Some(false), true), (Some(true), false), (None, false)] {
+            for (absence_proven, native_content) in [(true, true), (false, true), (false, false)] {
+                let evidence = RendererEvidence {
+                    web_surface: false,
+                    absence_proven,
+                    native_content,
+                };
+                assert_eq!(
+                    activation_needed(
+                        evidence,
+                        || true,
+                        |attribute| Ok(attribute == ENHANCED),
+                        |_| Ok(enabled),
+                    )
+                    .unwrap(),
+                    expected
+                );
+            }
+        }
     }
 
     #[test]
@@ -173,6 +205,7 @@ mod tests {
             assert_eq!(
                 activation_needed(
                     ev(false, false),
+                    || false,
                     |attribute| Ok(attribute == mode),
                     |_| {
                         assert_ne!(mode, MANUAL);
@@ -190,6 +223,7 @@ mod tests {
         for (enabled, expected) in [(Some(false), true), (Some(true), false), (None, true)] {
             let required = activation_needed(
                 ev(true, true),
+                || false,
                 |attribute| Ok(attribute == ENHANCED),
                 |attribute| {
                     assert_eq!(attribute, ENHANCED);
@@ -207,6 +241,7 @@ mod tests {
             assert_eq!(
                 activation_needed(
                     ev(false, true),
+                    || false,
                     |attribute| Ok(attribute == ENHANCED),
                     |_| Ok(enabled),
                 )
@@ -221,6 +256,7 @@ mod tests {
         assert!(
             activation_needed(
                 ev(false, true),
+                || false,
                 |attribute| Ok(attribute == MANUAL),
                 |_| panic!("a missing renderer must continue waiting for its tree"),
             )
@@ -233,6 +269,7 @@ mod tests {
         assert!(
             !activation_needed(
                 ev(true, true),
+                || false,
                 |attribute| Ok(attribute == MANUAL),
                 |_| Ok(None),
             )
@@ -246,6 +283,7 @@ mod tests {
             assert!(
                 !activation_needed(
                     ev(true, absence_proven),
+                    || false,
                     |attribute| Ok(attribute == MANUAL),
                     |_| Ok(Some(false)),
                 )
@@ -259,6 +297,7 @@ mod tests {
         assert!(
             !activation_needed(
                 ev(true, true),
+                || false,
                 |_| Ok(false),
                 |_| panic!("unsupported attributes must not be read"),
             )
@@ -275,6 +314,7 @@ mod tests {
         ] {
             let error = activation_needed(
                 ev(true, true),
+                || false,
                 |attribute| Ok(attribute == ENHANCED),
                 |_| Err(AdapterError::new(code.clone(), "read failed")),
             )

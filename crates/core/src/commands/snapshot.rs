@@ -168,15 +168,16 @@ pub(crate) fn format_snapshot_fields(
     Ok(body)
 }
 
-/// Says that what a window out of sight did not show may still be in it, so
-/// that absence there is not read as proof.
+/// Says that a window of an application that draws web pages gave none, so that
+/// absence there is not read as proof.
 pub(crate) fn attach_page_may_be_missing(body: &mut Value) {
     body["complete"] = json!(false);
     body["page_may_be_missing"] = json!(true);
     body["page_may_be_missing_reason"] = json!(
-        "No web page was read, and the window is covered or off screen. A page that has not been \
-         drawn since accessibility was turned on is missing from the tree; showing the window \
-         for about a second publishes it."
+        "No web page was read, though the application draws them. A page that has not been drawn \
+         since accessibility was turned on is missing from the tree. If the window is covered or \
+         off screen, showing it for about a second publishes the page; if it is in sight, read it \
+         again."
     );
 }
 

@@ -1,5 +1,5 @@
 //! What a finished walk says about the application's web page: published, still
-//! to be asked for, or out of sight and so perhaps missing.
+//! to be asked for, or perhaps missing.
 
 use crate::tree::{AXElement, covered_page, renderer_evidence::RendererEvidence, renderer_probe};
 use agent_desktop_core::{AdapterError, Deadline, LocatorStats, ObservedTree};
@@ -33,14 +33,19 @@ pub(super) fn settle(
                 absence_proven,
                 native_content: walk.native_content,
             },
+            || draws_pages(&walk),
             deadline,
         )?,
         _ => false,
     };
     let no_page = walk.activation_eligible && !walk.web_surface && absence_proven;
-    match verdict(must_activate, no_page, walk.native_content, || {
-        page_is_hidden(&walk, deadline)
-    }) {
+    match verdict(
+        must_activate,
+        no_page,
+        walk.native_content,
+        || draws_pages(&walk),
+        || covered_page::hides(&walk.window, deadline),
+    ) {
         Verdict::Read => Ok(tree),
         Verdict::MayLackPage => Ok(tree.with_page_may_be_missing()),
         Verdict::Activate { hidden } => Err(activation_required(walk.pid, hidden, walk.stats)),
@@ -58,28 +63,28 @@ enum Verdict {
     },
 }
 
-/// `page_hidden` reads the window stack, so only a walk without a page asks.
+/// `draws_pages` looks at the application's bundle and `covered` at the window
+/// stack, so only a walk without a page asks. A browser's window without one
+/// says so even in sight, where its page may only be late.
 fn verdict(
     must_activate: bool,
     no_page: bool,
     native_content: bool,
-    page_hidden: impl FnOnce() -> bool,
+    draws_pages: impl FnOnce() -> bool,
+    covered: impl FnOnce() -> bool,
 ) -> Verdict {
     if must_activate {
-        let hidden = no_page && !native_content && page_hidden();
+        let hidden = no_page && !native_content && draws_pages() && covered();
         return Verdict::Activate { hidden };
     }
-    if no_page && page_hidden() {
+    if no_page && draws_pages() {
         return Verdict::MayLackPage;
     }
     Verdict::Read
 }
 
-/// Whether the application draws web pages and this window of it is out of
-/// sight, where a page draws nothing and so publishes nothing.
-fn page_is_hidden(walk: &Walk<'_>, deadline: Deadline) -> bool {
+fn draws_pages(walk: &Walk<'_>) -> bool {
     crate::system::renderer_kind::draws_chromium_pages(walk.pid)
-        && covered_page::hides(&walk.window, deadline)
 }
 
 fn activation_required(pid: i32, hidden: bool, stats: LocatorStats) -> AdapterError {
