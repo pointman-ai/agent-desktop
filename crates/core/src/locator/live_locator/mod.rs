@@ -106,6 +106,8 @@ mod materialize_tests;
 #[cfg(test)]
 mod observed_tree_tests;
 #[cfg(test)]
+mod offscreen_items_tests;
+#[cfg(test)]
 mod ownership_tests;
 #[cfg(test)]
 mod resolve_query_hydration_tests;

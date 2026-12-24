@@ -7,6 +7,8 @@ pub(crate) struct ChildReadPlan {
     logical_depth: Option<u8>,
     max_logical_depth: u8,
     pub(crate) visible_rows: bool,
+    /// Children are read only for the name they may give their parent.
+    pub(crate) label_only: bool,
 }
 
 impl ChildReadPlan {
@@ -17,6 +19,7 @@ impl ChildReadPlan {
             logical_depth: None,
             max_logical_depth: u8::MAX,
             visible_rows: false,
+            label_only: false,
         }
     }
 
@@ -32,7 +35,13 @@ impl ChildReadPlan {
             logical_depth: Some(logical_depth),
             max_logical_depth,
             visible_rows: false,
+            label_only: false,
         }
+    }
+
+    pub(crate) fn label_only(mut self) -> Self {
+        self.label_only = true;
+        self
     }
 
     pub(crate) fn with_visible_rows(mut self, visible_rows: bool) -> Self {

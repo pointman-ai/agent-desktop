@@ -8,11 +8,19 @@ use crate::{
 };
 
 pub(crate) enum SelectorObservation {
-    Selector { matches: bool },
+    Selector {
+        matches: bool,
+        offscreen_items_unread: bool,
+    },
     OwnerUnavailable(ProcessState),
 }
 
 impl SelectorObservation {
+    const ABSENT: Self = Self::Selector {
+        matches: false,
+        offscreen_items_unread: false,
+    };
+
     pub(crate) fn observe_ref(
         adapter: &dyn PlatformAdapter,
         entry: &RefEntry,
@@ -27,7 +35,7 @@ impl SelectorObservation {
                 query,
                 deadline,
             ),
-            RefOwnerObservation::Absent(None) => Ok(Self::Selector { matches: false }),
+            RefOwnerObservation::Absent(None) => Ok(Self::ABSENT),
             RefOwnerObservation::Absent(Some(state)) | RefOwnerObservation::Unavailable(state) => {
                 Ok(Self::OwnerUnavailable(state))
             }
@@ -42,7 +50,7 @@ impl SelectorObservation {
         deadline: Deadline,
     ) -> Result<Self, AppError> {
         if owners.is_empty() {
-            return Ok(Self::Selector { matches: false });
+            return Ok(Self::ABSENT);
         }
         let request = LocatorResolveRequest {
             selection: LocatorSelection::First,
@@ -56,9 +64,10 @@ impl SelectorObservation {
         }) {
             Ok((_, resolution)) => Ok(Self::Selector {
                 matches: resolution.meta.total_matches > 0,
+                offscreen_items_unread: resolution.meta.offscreen_items_unread,
             }),
             Err(error) if surface_target::is_confirmed_surface_absence(&error, surface) => {
-                Ok(Self::Selector { matches: false })
+                Ok(Self::ABSENT)
             }
             Err(error) => Err(error),
         }

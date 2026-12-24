@@ -138,18 +138,15 @@ pub(crate) fn select_collection_item(
     value: &str,
     deadline: Deadline,
 ) -> Result<DeliveryOutcome, AdapterError> {
-    let Some(candidate) =
-        find_named_descendant(element, value, deadline, SelectSearch::Collection)?
+    let mut offscreen_unread = false;
+    let Some(candidate) = find_named_descendant(
+        element,
+        value,
+        deadline,
+        SelectSearch::Collection(&mut offscreen_unread),
+    )?
     else {
-        return Err(AdapterError::new(
-            ErrorCode::ElementNotFound,
-            format!(
-                "No collection item matched the requested value ({} chars)",
-                value.chars().count()
-            ),
-        )
-        .with_suggestion("Use find to inspect the collection's available items.")
-        .with_disposition(DeliverySemantics::not_delivered()));
+        return Err(super::select_search::no_item(value, offscreen_unread));
     };
     select_collection_candidate(&candidate, deadline)
 }
@@ -194,7 +191,7 @@ fn find_named_descendant(
     root: &AXElement,
     value: &str,
     deadline: Deadline,
-    search: SelectSearch,
+    search: SelectSearch<'_>,
 ) -> Result<Option<AXElement>, AdapterError> {
     let mut visited = 0_usize;
     scan_named_descendant(root, value, deadline, search, &mut visited)
@@ -205,7 +202,7 @@ fn scan_named_descendant(
     root: &AXElement,
     value: &str,
     deadline: Deadline,
-    search: SelectSearch,
+    mut search: SelectSearch<'_>,
     visited: &mut usize,
 ) -> Result<Option<AXElement>, AdapterError> {
     let mut stack = vec![(root.clone(), 0_u8)];
@@ -225,7 +222,7 @@ fn scan_named_descendant(
         }
         let instant = deadline;
         match search {
-            SelectSearch::Collection => {
+            SelectSearch::Collection(_) => {
                 if let Some(target) =
                     super::select_name::collection_target(&candidate, root, value, instant)?
                 {
@@ -246,8 +243,8 @@ fn scan_named_descendant(
                 }
             }
         }
-        let children = boundary_children(depth, search, || {
-            crate::tree::surface_read::elements(&candidate, "AXChildren", instant)
+        let children = boundary_children(depth, search.takes_first(), || {
+            search.children(&candidate, instant)
         })?;
         stack.extend(
             children
@@ -261,13 +258,13 @@ fn scan_named_descendant(
 
 fn boundary_children(
     depth: u8,
-    search: SelectSearch,
+    takes_first: bool,
     read: impl FnOnce() -> Result<Vec<AXElement>, AdapterError>,
 ) -> Result<Vec<AXElement>, AdapterError> {
     if depth < MAX_SELECT_DEPTH {
         return read();
     }
-    if matches!(search, SelectSearch::MenuItem) {
+    if takes_first {
         return Ok(Vec::new());
     }
     if read()?.is_empty() {

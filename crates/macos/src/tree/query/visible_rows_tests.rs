@@ -76,7 +76,7 @@ fn a_long_table_gives_its_rows_on_screen() {
     let list = failing("nothing");
     let read = rows(&list, 4_096).unwrap();
 
-    assert!(read.complete && read.truncated());
+    assert!(read.complete && read.misses_only_offscreen());
     assert_eq!((read.elements.len(), read.total_count), (SHOWN, TOTAL));
     assert_eq!(read.source_indices.index_of(0), FIRST);
     assert_never_whole(&list);
@@ -152,6 +152,10 @@ fn more_rows_on_screen_than_the_budget_are_kept_and_cut_off() {
         let read = read(&list).unwrap();
 
         assert!(read.complete && read.truncated());
+        assert!(
+            !read.misses_only_offscreen(),
+            "rows on screen are missing too"
+        );
         assert_eq!((read.elements.len(), read.total_count), (4_096, 9_000));
         assert_eq!(read.source_indices.index_of(0), FIRST);
         assert_never_whole(&list);
@@ -167,4 +171,22 @@ fn a_table_that_shows_every_row_is_read_normally_past_the_budget() {
     };
     assert!(rows(&list, 4_096).is_none());
     assert!(column(&list).is_none());
+}
+
+#[test]
+fn a_long_list_that_shows_nothing_is_read_and_has_items_off_screen() {
+    for read in [
+        |list: &FakeList| rows(list, 4_096),
+        |list: &FakeList| column(list),
+    ] {
+        let list = FakeList {
+            on_screen: 0,
+            ..failing("nothing")
+        };
+        let read = read(&list).unwrap();
+
+        assert!(read.elements.is_empty() && read.misses_only_offscreen());
+        assert_eq!(read.total_count, TOTAL);
+        assert_never_whole(&list);
+    }
 }

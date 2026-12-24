@@ -4,7 +4,7 @@
 //! those makes the application lay out and build the items it asks for, and
 //! still returns only the ones on screen: Finder grew by 1.6 GB for one such
 //! read of a folder of 4,659 files. So a section is read by its visible items,
-//! each at its own index.
+//! each at its own index. A long column of a browser is read the same way.
 
 #[cfg(any(target_os = "macos", test))]
 const SECTION_SUBROLE: &str = "AXSectionList";
@@ -32,8 +32,9 @@ fn addressed<T>(shown: Vec<(T, Option<usize>)>, count: usize) -> (Vec<T>, Vec<us
     (elements, indices, all)
 }
 
-/// Reads the items on screen when `list` is a long section. `None` leaves the
-/// normal read to the caller, so it is only for what is known not to be one.
+/// Reads the items on screen when `list` is a long section or a long column of
+/// a browser. `None` leaves the normal read to the caller, so it is only for
+/// what is known to be neither.
 #[cfg(any(target_os = "macos", test))]
 pub(super) fn read(
     list: &impl super::long_list::LongList,
@@ -42,8 +43,11 @@ pub(super) fn read(
 ) -> Option<super::child_read::ChildRead> {
     use super::{child_read::ChildRead, child_source::ChildIndices, long_list};
 
-    if !may_be_lazy(attribute, count, max_elements) || !may_be_section(list) {
+    if !may_be_lazy(attribute, count, max_elements) {
         return None;
+    }
+    if !may_be_section(list) {
+        return super::visible_rows::column(list);
     }
     let shown = match long_list::shown(list, "AXVisibleChildren") {
         long_list::Shown::Items(shown) => shown,
@@ -52,6 +56,7 @@ pub(super) fn read(
             return Some(long_list::unread(count, Default::default()));
         }
     };
+    let cut_off = shown.truncated();
     let items = shown
         .elements
         .into_iter()
@@ -65,7 +70,11 @@ pub(super) fn read(
         elements,
         total_count: count,
         complete: all,
-        source_indices: ChildIndices::OnScreen(indices),
+        source_indices: if cut_off {
+            ChildIndices::Explicit(indices)
+        } else {
+            ChildIndices::OnScreen(indices)
+        },
         source_availability: super::child_source_availability::ChildSourceAvailability::Available,
         prefix_certain: all,
         status: shown.status,

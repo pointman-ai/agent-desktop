@@ -100,6 +100,13 @@ pub(super) fn evaluate_locator_tree_in(
             Some(refmap)
         }
     };
+    let offscreen_items_unread = match scope {
+        None => tree.offscreen_items_unread(),
+        Some(scope) => tree
+            .nodes
+            .iter()
+            .any(|node| node.path == *scope && node.completeness.offscreen_items_unread),
+    };
     let proof = crate::refs::ref_capture_proof::CaptureProof::new(&tree);
     let mut selected_matches = Vec::with_capacity(selected.len());
     for index in selected {
@@ -165,6 +172,7 @@ pub(super) fn evaluate_locator_tree_in(
                 complete,
                 selection_complete,
                 truncated,
+                offscreen_items_unread,
                 roles_present,
             },
         },

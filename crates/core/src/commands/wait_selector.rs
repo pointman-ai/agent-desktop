@@ -46,6 +46,7 @@ pub(crate) fn execute_with_ref(
     let deadline = crate::Deadline::after(input.timeout_ms)?;
     let mut last_error = None;
     let mut last_built = None;
+    let mut offscreen_items_unread = false;
     let result = poll_selector(
         adapter,
         crate::SignalFilter {
@@ -54,7 +55,12 @@ pub(crate) fn execute_with_ref(
         },
         deadline,
         |poll_deadline| {
-            let observed = observe_selector(adapter, &input, entry, &query, poll_deadline);
+            let observed = observe_selector(adapter, &input, entry, &query, poll_deadline).map(
+                |(matches, unread)| {
+                    offscreen_items_unread = unread;
+                    matches
+                },
+            );
             if observed.is_ok() {
                 forget_undrawn(&mut last_error);
             }
@@ -123,6 +129,7 @@ pub(crate) fn execute_with_ref(
         Ok(Some(SelectorCompletion::Absent)) => Ok(target_absent_response(
             &input.query_raw,
             deadline.elapsed().as_millis(),
+            offscreen_items_unread,
         )),
         Ok(None) => timeout_response(adapter, &input, entry, context, (last_built, last_error)),
         Err(err) if err.code() == ErrorCode::Timeout.as_str() && deadline.is_expired() => {
@@ -182,6 +189,9 @@ fn timeout_response(
         }
     }
     let snapshot_id = persist_last_built(context, last_built.as_ref())?;
+    let offscreen_items_unread = last_built
+        .as_ref()
+        .is_some_and(|built| built.offscreen_items_unread);
     wait_timeout::selector(
         &input.query_raw,
         input.gone,
@@ -189,6 +199,7 @@ fn timeout_response(
         last_error,
         snapshot_id,
     )
+    .map_err(|error| wait_timeout::note_offscreen_items(error, offscreen_items_unread))
 }
 
 fn persist_last_built(
@@ -210,7 +221,7 @@ fn observe_selector(
     entry: Option<&crate::RefEntry>,
     query: &crate::LocatorQuery,
     deadline: crate::Deadline,
-) -> Result<bool, AppError> {
+) -> Result<(bool, bool), AppError> {
     let observation = if let Some(entry) = entry {
         SelectorObservation::observe_ref(adapter, entry, query, deadline)?
     } else {
@@ -223,10 +234,13 @@ fn observe_selector(
         )?
     };
     match observation {
-        SelectorObservation::Selector { matches } => Ok(matches),
+        SelectorObservation::Selector {
+            matches,
+            offscreen_items_unread,
+        } => Ok((matches, offscreen_items_unread)),
         SelectorObservation::OwnerUnavailable(
             ProcessState::Exited { .. } | ProcessState::Crashed { .. },
-        ) => Ok(false),
+        ) => Ok((false, false)),
         SelectorObservation::OwnerUnavailable(state) => Err(owner_unavailable(state)),
     }
 }
@@ -283,7 +297,7 @@ fn build_snapshot(
     deadline: crate::Deadline,
 ) -> Result<snapshot::SnapshotResult, AppError> {
     let owners = resolve_owners(adapter, input, entry, deadline)?;
-    snapshot::build_for_owners(adapter, &input.opts, owners, deadline, false)
+    snapshot::build_for_owners(adapter, &input.opts, owners, deadline)
 }
 
 fn materialized_response(
@@ -300,13 +314,21 @@ fn materialized_response(
     snapshot_cmd::format_snapshot_fields(&result, Some(elapsed_ms), Some(&input.query_raw))
 }
 
-fn target_absent_response(query_raw: &str, elapsed_ms: u128) -> Value {
-    json!({
+fn target_absent_response(
+    query_raw: &str,
+    elapsed_ms: u128,
+    offscreen_items_unread: bool,
+) -> Value {
+    let mut response = json!({
         "matched_selector": query_raw,
         "gone": true,
         "target_absent": true,
         "elapsed_ms": elapsed_ms,
-    })
+    });
+    if offscreen_items_unread {
+        snapshot_cmd::attach_offscreen_items_unread(&mut response);
+    }
+    response
 }
 
 /// The last read of a wait is often cut short by its deadline, which says

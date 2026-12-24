@@ -65,6 +65,16 @@ impl ObservedTree {
         self.stats.activation.page_may_be_missing
     }
 
+    /// Whether a list in this observation has items off screen that were not
+    /// read, so what is absent here may still be in that list.
+    pub fn offscreen_items_unread(&self) -> bool {
+        self.roots.iter().any(|root| {
+            self.nodes[*root as usize]
+                .completeness
+                .offscreen_items_unread
+        })
+    }
+
     pub fn is_complete(&self) -> bool {
         self.structurally_complete
     }
@@ -78,7 +88,7 @@ impl ObservedTree {
     }
 
     pub fn into_accessibility_tree(mut self) -> Result<AccessibilityNode, AdapterError> {
-        if !self.structurally_complete {
+        if !self.structurally_complete || self.offscreen_items_unread() {
             return Err(AdapterError::new(
                 ErrorCode::Timeout,
                 "Accessibility observation was incomplete",
@@ -194,6 +204,7 @@ impl ObservedTree {
         let child_logical_depth = logical_depth.saturating_add(u8::from(!wrapper));
         let mut child_indices = Vec::with_capacity(children.len());
         let mut complete = completeness.subtree_complete;
+        let mut offscreen_items_unread = completeness.offscreen_items_unread;
         let mut previous_native_index = None;
         for (child_order, child) in children.into_iter().enumerate() {
             let native_index = child.source_child_index.unwrap_or(child_order);
@@ -206,9 +217,9 @@ impl ObservedTree {
             let mut child_path = path.clone();
             child_path.push(native_index);
             let child_index = self.append(child, child_path, child_logical_depth)?;
-            complete &= self.nodes[child_index as usize]
-                .completeness
-                .subtree_complete;
+            let below = self.nodes[child_index as usize].completeness;
+            complete &= below.subtree_complete;
+            offscreen_items_unread |= below.offscreen_items_unread;
             child_indices.push(child_index);
         }
         let node = self
@@ -217,6 +228,7 @@ impl ObservedTree {
             .ok_or_else(|| AdapterError::internal("observed node disappeared during build"))?;
         node.children = child_indices;
         node.completeness.subtree_complete = complete;
+        node.completeness.offscreen_items_unread = offscreen_items_unread;
         Ok(index)
     }
 
@@ -309,7 +321,8 @@ impl ObservedTree {
                 descriptors: node.evidence.ref_evidence.descriptors.clone(),
             },
             children_count: node.children_count,
-            subtree_truncated: !node.completeness.subtree_complete,
+            subtree_truncated: !node.completeness.subtree_complete
+                || node.completeness.offscreen_items_unread,
             children: Vec::with_capacity(child_indices.len()),
         };
         Ok((projected, child_indices))

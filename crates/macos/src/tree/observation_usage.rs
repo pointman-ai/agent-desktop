@@ -44,11 +44,18 @@ impl ObservationUsage {
         self.edges = self.edges.saturating_add(count).min(self.limits.max_edges);
     }
 
+    /// Counts a limit that kept children from being read. Items left unread
+    /// because they are off screen met no limit.
     pub(crate) fn note_child_demand(
         &self,
-        total_count: usize,
+        read: &crate::tree::query::child_read::ChildRead,
         stats: &mut agent_desktop_core::LocatorStats,
     ) {
+        let total_count = if read.misses_only_offscreen() {
+            read.elements.len()
+        } else {
+            read.total_count
+        };
         if total_count > self.limits.max_children_per_node {
             stats.traversal.limits.child_hits += 1;
         }

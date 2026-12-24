@@ -16,7 +16,8 @@ pub(crate) fn resolve_element_name(
         })));
     }
     let mut stats = agent_desktop_core::LocatorStats::default();
-    let child_plan = super::query::child_read_plan::ChildReadPlan::load(usage.child_capacity());
+    let child_plan =
+        super::query::child_read_plan::ChildReadPlan::load(usage.child_capacity()).label_only();
     let read = super::query::node_read::read_node(
         element,
         super::query::node_read_context::NodeReadContext {
@@ -32,7 +33,7 @@ pub(crate) fn resolve_element_name(
             child_plan,
         },
     )?;
-    usage.note_child_demand(read.child_read.total_count, &mut stats);
+    usage.note_child_demand(&read.child_read, &mut stats);
     usage.claim_edges(read.child_read.elements.len());
     match read.evidence.name {
         LocatorField::Known(name) => Ok(Some(name)),

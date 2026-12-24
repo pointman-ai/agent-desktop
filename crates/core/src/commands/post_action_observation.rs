@@ -10,6 +10,7 @@ use std::time::Instant;
 struct Probe {
     outcome: &'static str,
     selector_matches: Option<bool>,
+    offscreen_items_unread: bool,
     process_state: Option<ProcessState>,
     last_error: Option<Value>,
 }
@@ -55,7 +56,11 @@ pub(crate) fn observe(
             }
             latest = Probe::new("timed_out");
             Ok(match observed {
-                Ok(SelectorObservation::Selector { matches }) => {
+                Ok(SelectorObservation::Selector {
+                    matches,
+                    offscreen_items_unread,
+                }) => {
+                    latest.offscreen_items_unread = offscreen_items_unread;
                     latest.selector_matches = Some(matches);
                     if matches != wait.gone {
                         latest.outcome = "expected_state_observed";
@@ -108,6 +113,7 @@ impl Probe {
         Self {
             outcome,
             selector_matches: None,
+            offscreen_items_unread: false,
             process_state: None,
             last_error: None,
         }
@@ -165,6 +171,9 @@ fn evidence(
     }
     if let Some(matches) = probe.selector_matches {
         value["selector_matches"] = json!(matches);
+    }
+    if probe.offscreen_items_unread {
+        crate::commands::snapshot::attach_offscreen_items_unread(&mut value);
     }
     if let Some(state) = probe.process_state {
         value["process_state"] = json!(state.label());

@@ -33,10 +33,10 @@ pub struct ObservationMode {
     /// truncated containers are annotated with `children_count` rather than
     /// descended into.
     pub skeleton: bool,
-    /// Only the snapshot of a whole window or application sets it. The
-    /// adapter then reads the visible rows of a long table and reports the
-    /// total in `children_count`. A drill-down, a locator and a ref proof must
-    /// see every row, so none of them sets it.
+    /// Snapshots, drill-downs and locators set it. The adapter then reads
+    /// only the rows on screen of a long table, reports the total in
+    /// `children_count` and marks the table with `offscreen_items_unread`. The
+    /// read that proves a ref unique must see every row, so it doesn't set it.
     pub visible_rows: bool,
     /// The caller will pass Chromium's `--force-renderer-accessibility`
     /// (via the `--force-electron-a11y` CLI flag), so the adapter should not
@@ -125,7 +125,10 @@ impl ObservationRequest {
             surface: SnapshotSurface::Window,
             evidence_plan: EvidencePlan::uniform(EvidenceRequirements::locator(query, request)),
             budget: ObservationBudget::default(),
-            observation_mode: ObservationMode::default(),
+            observation_mode: ObservationMode {
+                visible_rows: true,
+                ..ObservationMode::default()
+            },
             early_stop: EarlyStop::for_selection(query, request.selection),
         }
     }

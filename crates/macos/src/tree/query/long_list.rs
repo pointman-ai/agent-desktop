@@ -168,6 +168,10 @@ impl LongList for NativeList<'_> {
 #[cfg(target_os = "macos")]
 fn browser_column(list: &AXElement, deadline: agent_desktop_core::Deadline) -> Option<bool> {
     use crate::tree::properties::attributes::copy_element_attr_result;
+    let role = crate::tree::surface_read::string(list, "AXRole", deadline).ok()?;
+    if role.as_deref() != Some("AXList") {
+        return Some(false);
+    }
     let mut current = copy_element_attr_result(list, "AXParent", deadline);
     for _ in 0..3 {
         let Some(parent) = current.ok()? else {

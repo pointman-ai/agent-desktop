@@ -54,3 +54,26 @@ fn a_long_section_is_never_read_whole_after_a_failed_read() {
     }
     assert!(may_be_section(&failing("subrole")), "no answer is not a no");
 }
+
+#[test]
+fn a_long_browser_column_is_read_by_its_items_on_screen_too() {
+    let list = failing("no section");
+    let shown = read(&list, "AXChildren", (TOTAL, 4_096)).unwrap();
+
+    assert!(shown.misses_only_offscreen());
+    assert_eq!(shown.elements.len(), SHOWN);
+    assert_eq!(shown.source_indices.index_of(0), FIRST);
+    assert!(list.whole_reads.borrow().is_empty() && list.built.get() <= 16);
+}
+
+#[test]
+fn a_section_cut_off_by_the_budget_misses_items_on_screen() {
+    let list = crate::tree::query::long_list::fake::FakeList {
+        budget: 5,
+        ..failing("nothing")
+    };
+    let cut = read(&list, "AXChildren", (TOTAL, 5)).unwrap();
+
+    assert_eq!(cut.elements.len(), 5);
+    assert!(cut.truncated() && !cut.misses_only_offscreen());
+}

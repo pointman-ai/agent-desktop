@@ -9,15 +9,15 @@ fn select_descent_stops_reading_children_at_the_depth_cap() {
         Ok(Vec::new())
     };
 
-    boundary_children(MAX_SELECT_DEPTH - 1, SelectSearch::MenuItem, read).expect("below the cap");
+    boundary_children(MAX_SELECT_DEPTH - 1, true, read).expect("below the cap");
     assert_eq!(reads.get(), 1);
 
-    let capped = boundary_children(MAX_SELECT_DEPTH, SelectSearch::MenuItem, read)
+    let capped = boundary_children(MAX_SELECT_DEPTH, true, read)
         .expect("menu search ends quietly at the cap");
     assert!(capped.is_empty());
     assert_eq!(reads.get(), 1);
 
-    let leaf = boundary_children(MAX_SELECT_DEPTH, SelectSearch::Collection, read)
+    let leaf = boundary_children(MAX_SELECT_DEPTH, false, read)
         .expect("a collection leaf at the cap is not an overflow");
     assert!(leaf.is_empty());
     assert_eq!(reads.get(), 2);
@@ -159,4 +159,17 @@ fn a_collection_item_already_selected_sends_nothing_and_reports_satisfied() {
 
     assert_eq!(outcome, DeliveryOutcome::Satisfied);
     assert_eq!(presses.get(), 0);
+}
+
+#[test]
+fn a_miss_in_a_list_with_items_off_screen_says_they_were_not_searched() {
+    let miss = super::super::select_search::no_item("file 4000", true);
+    assert_eq!(miss.code, ErrorCode::ElementNotFound);
+    assert_eq!(miss.details.unwrap()["offscreen_items_unread"], true);
+    assert_eq!(miss.disposition, DeliverySemantics::not_delivered());
+    assert!(
+        super::super::select_search::no_item("x", false)
+            .details
+            .is_none()
+    );
 }

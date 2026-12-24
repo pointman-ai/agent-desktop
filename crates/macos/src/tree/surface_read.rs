@@ -5,6 +5,15 @@ pub(crate) fn elements(
     attribute: &str,
     deadline: Deadline,
 ) -> Result<Vec<super::AXElement>, AdapterError> {
+    listed(element, attribute, deadline).map(|(elements, _)| elements)
+}
+
+/// The elements, and whether a list has others that are off screen.
+pub(super) fn listed(
+    element: &super::AXElement,
+    attribute: &str,
+    deadline: Deadline,
+) -> Result<(Vec<super::AXElement>, bool), AdapterError> {
     elements_with_reader(attribute, deadline, |attribute| {
         super::query::child_read::read_attribute_children(
             element,
@@ -19,7 +28,7 @@ fn elements_with_reader(
     attribute: &str,
     deadline: Deadline,
     read_attribute: impl FnMut(&str) -> super::query::child_read::ChildRead,
-) -> Result<Vec<super::AXElement>, AdapterError> {
+) -> Result<(Vec<super::AXElement>, bool), AdapterError> {
     let read = super::query::child_source::read_resilient(&[attribute], deadline, read_attribute);
     if read.status.api_disabled {
         return Err(map_error(attribute, accessibility_sys::kAXErrorAPIDisabled));
@@ -31,11 +40,8 @@ fn elements_with_reader(
             accessibility_sys::kAXErrorInvalidUIElement,
         ));
     }
-    let on_screen_only = matches!(
-        read.source_indices,
-        super::query::child_source::ChildIndices::OnScreen(_)
-    );
-    if !read.complete || (read.truncated() && !on_screen_only) {
+    let misses_offscreen = read.misses_only_offscreen();
+    if !read.complete || (read.truncated() && !misses_offscreen) {
         return Err(AdapterError::new(
             ErrorCode::AppUnresponsive,
             format!("Accessibility surface read was incomplete for {attribute}"),
@@ -58,7 +64,7 @@ fn elements_with_reader(
             "read_health": read.status.health,
         })));
     }
-    Ok(read.elements)
+    Ok((read.elements, misses_offscreen))
 }
 
 fn native_ax_error(api_disabled: bool, invalid_element: bool, cannot_complete: u64) -> Option<i32> {
@@ -330,6 +336,6 @@ mod tests {
                 read
             });
         assert_eq!(calls, 2);
-        assert!(result.unwrap().is_empty());
+        assert!(result.unwrap().0.is_empty());
     }
 }

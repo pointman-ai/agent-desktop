@@ -138,13 +138,14 @@ pub(crate) fn format_snapshot_fields(
         "snapshot_id": result.snapshot_id,
         "complete": result.complete
             && result.identity_unproven.is_none()
-            && !result.page_may_be_missing,
+            && !result.page_may_be_missing
+            && !result.offscreen_items_unread,
         "tree": tree
     });
     if let Some(window) = result.owner.window() {
         body["window"] = json!({ "id": window.id, "title": window.title });
     }
-    if !result.complete {
+    if !result.complete || result.offscreen_items_unread {
         body["truncated"] = json!(true);
         body["nodes_observed"] = json!(result.nodes_observed);
     }
@@ -154,6 +155,9 @@ pub(crate) fn format_snapshot_fields(
     }
     if result.page_may_be_missing {
         attach_page_may_be_missing(&mut body);
+    }
+    if result.offscreen_items_unread {
+        attach_offscreen_items_unread(&mut body);
     }
     if let Some(ms) = elapsed_ms {
         body["elapsed_ms"] = json!(ms);
@@ -173,6 +177,17 @@ pub(crate) fn attach_page_may_be_missing(body: &mut Value) {
         "No web page was read, and the window is covered or off screen. A page that has not been \
          drawn since accessibility was turned on is missing from the tree; showing the window \
          for about a second publishes it."
+    );
+}
+
+/// Says that a list holds more than was read, so that an item missing from the
+/// answer is not taken to be missing from the list.
+pub(crate) fn attach_offscreen_items_unread(body: &mut Value) {
+    body["complete"] = json!(false);
+    body["offscreen_items_unread"] = json!(true);
+    body["offscreen_items_unread_reason"] = json!(
+        "A list holds more items than it shows, and only the items on screen were read. Scroll \
+         the list, then read again to see others."
     );
 }
 

@@ -52,10 +52,14 @@ a `TIMEOUT` error no longer signals an oversized tree. A `--root` drill-down is
 unaffected: it replaces refs inside an existing snapshot, so an incomplete
 observation still returns `TIMEOUT` rather than a partial tree.
 
-On macOS a snapshot of an `AXTable` or `AXOutline` reads only the rows on screen. The container carries
-`"subtree_truncated": true` and `children_count` set to its total row count, and `data.complete` is `false`. Scroll the
-container and snapshot again to see other rows, or run `snapshot --root <table ref>`: a drill reads every row and is
-never partial. `find` also searches every row.
+On macOS only the items on screen of a long list are read: the rows of an `AXTable` or `AXOutline`, the icons of a
+collection view and the items of a browser column. Reading the others would make the application build each of them. The
+list carries `"subtree_truncated": true` and `children_count` set to its total, and `data` has `"complete": false`,
+`"offscreen_items_unread": true` and `"offscreen_items_unread_reason"`. `snapshot --root`, `find` (with `--count` too),
+`wait --text`, `--wait-for` and `--wait-for-gone` read the same way and say so with the same fields; a `TIMEOUT` of a wait
+has them in `details`. So a match that is missing, or gone, is only known to be missing from the screen. Scroll the list
+and read again to see other items. `select` on such a list looks at the items on screen too: a miss is
+`ELEMENT_NOT_FOUND` with `details.kind: "select_item_not_on_screen"`. The fields are omitted otherwise.
 
 Version 2.1 replaces the 2.0 `error.retry_command` string with the structured
 `error.recovery` object and adds `error.disposition`. Consumers must select a

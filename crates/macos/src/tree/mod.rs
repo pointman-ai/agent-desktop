@@ -14,7 +14,7 @@ pub(crate) mod native_menu;
 pub(crate) mod notification_center;
 pub(crate) mod observation_usage;
 pub(crate) mod off_space_windows;
-mod on_screen;
+pub(crate) mod on_screen;
 pub(crate) mod properties;
 pub(crate) mod query;
 #[cfg(target_os = "macos")]

@@ -303,9 +303,7 @@ fn read_root_array(
     context.stats.reads.health.native_read_failures += read.status.health.native_read_failures;
     context.stats.reads.health.deadline_exhausted += read.status.health.deadline_exhausted;
     context.stats.traversal.limits.child_count_changes += u64::from(read.status.count_changed);
-    context
-        .usage
-        .note_child_demand(read.total_count, &mut context.stats);
+    context.usage.note_child_demand(&read, &mut context.stats);
     context.usage.claim_edges(read.elements.len());
     if read.status.api_disabled {
         return Err(AdapterError::permission_denied());

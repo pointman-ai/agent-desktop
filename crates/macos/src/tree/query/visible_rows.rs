@@ -3,8 +3,8 @@
 //! screen are read through normal children instead.
 //!
 //! The columns of a browser, such as Finder's column view, are read the same
-//! way. Each one lists a whole parent folder, and reading them all can use up
-//! the deadline before the last column, the folder that is open.
+//! way by every child read. Each one lists a whole parent folder, and reading
+//! an item makes the application build it.
 //!
 //! Once a list is known to be long, a read that fails gives a partial answer:
 //! reading the whole list instead would make the application build every row.
@@ -14,7 +14,8 @@ use super::{
 };
 #[cfg(any(target_os = "macos", test))]
 use super::{
-    child_source_availability::ChildSourceAvailability::Unavailable,
+    child_read_status::ChildReadStatus,
+    child_source_availability::ChildSourceAvailability::{Available, Unavailable},
     long_list::{LongList, SHORT_LIST, Shown, shown, unread},
 };
 use crate::tree::AXElement;
@@ -103,11 +104,36 @@ pub(crate) fn read(
         return None;
     }
     let list = super::long_list::NativeList::new(element, role, budget, deadline);
-    match role? {
-        "AXList" => column(&list),
-        role if ROW_CONTAINERS.contains(&role) => rows(&list, budget.max_elements),
-        _ => None,
+    ROW_CONTAINERS
+        .contains(&role?)
+        .then(|| rows(&list, budget.max_elements))
+        .flatten()
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn shows_nothing(read: &ChildRead) -> bool {
+    read.source_availability == Available && read.total_count == 0
+}
+
+/// A long list that shows no item, such as one in a closed split pane.
+#[cfg(any(target_os = "macos", test))]
+fn all_offscreen(total: usize, status: ChildReadStatus) -> ChildRead {
+    ChildRead {
+        total_count: total,
+        source_indices: ChildIndices::OnScreen(Vec::new()),
+        status,
+        ..ChildRead::empty(true)
     }
+}
+
+/// The indices of a read that holds every item on screen.
+#[cfg(any(target_os = "macos", test))]
+fn on_screen(read: &ChildRead) -> ChildIndices {
+    ChildIndices::OnScreen(
+        (0..read.elements.len())
+            .map(|position| read.source_indices.index_of(position))
+            .collect(),
+    )
 }
 
 /// The rows on screen of a long table or outline. `None` when it may be read
@@ -141,8 +167,10 @@ fn rows(list: &impl LongList, max_elements: usize) -> Option<ChildRead> {
             return Some(unread(total, status));
         }
         Shown::Items(read) if read.total_count >= row_count => return None,
+        Shown::Items(read) if shows_nothing(&read) => return Some(all_offscreen(total, status)),
         Shown::Items(read) => read,
     };
+    let mut cut_off = read.truncated();
     status.merge(std::mem::take(&mut read.status));
     let same = |index: usize, target: &AXElement| {
         index < child_count
@@ -191,7 +219,14 @@ fn rows(list: &impl LongList, max_elements: usize) -> Option<ChildRead> {
             }
             read.source_indices = child_indices(start, shown_rows, Some(slot));
         }
+        (Some(_), Some(_)) => {
+            cut_off = true;
+            read.source_indices = ChildIndices::Contiguous(row_start);
+        }
         _ => read.source_indices = ChildIndices::Contiguous(row_start),
+    }
+    if !cut_off {
+        read.source_indices = on_screen(&read);
     }
     read.total_count = total;
     read.status = status;
@@ -201,7 +236,7 @@ fn rows(list: &impl LongList, max_elements: usize) -> Option<ChildRead> {
 /// The items on screen of a long browser column. `None` when the list is not
 /// one, is short, or shows every item.
 #[cfg(any(target_os = "macos", test))]
-fn column(list: &impl LongList) -> Option<ChildRead> {
+pub(super) fn column(list: &impl LongList) -> Option<ChildRead> {
     let all = list.count("AXChildren");
     if all.source_availability == Unavailable
         || (all.complete && all.total_count <= SHORT_LIST)
@@ -220,8 +255,10 @@ fn column(list: &impl LongList) -> Option<ChildRead> {
             return Some(unread(total, status));
         }
         Shown::Items(read) if read.total_count >= total => return None,
+        Shown::Items(read) if shows_nothing(&read) => return Some(all_offscreen(total, status)),
         Shown::Items(read) => read,
     };
+    let cut_off = read.truncated();
     status.merge(std::mem::take(&mut read.status));
     let ends = read.elements.first().zip(read.elements.last());
     let start = ends.and_then(|(first, last)| {
@@ -240,6 +277,9 @@ fn column(list: &impl LongList) -> Option<ChildRead> {
         return Some(unread(total, status));
     };
     read.source_indices = ChildIndices::Contiguous(start);
+    if !cut_off {
+        read.source_indices = on_screen(&read);
+    }
     read.total_count = total;
     read.status = status;
     Some(read)

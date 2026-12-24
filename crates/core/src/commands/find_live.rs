@@ -190,7 +190,11 @@ fn format_response(
     snapshot_id: Option<&str>,
 ) -> Result<Value, AppError> {
     let page_may_be_missing = resolution.stats.activation.page_may_be_missing;
+    let offscreen_items_unread = resolution.meta.offscreen_items_unread;
     let mut response = matches_response(args, query, resolution, snapshot_id)?;
+    if offscreen_items_unread {
+        crate::commands::snapshot::attach_offscreen_items_unread(&mut response);
+    }
     if page_may_be_missing {
         crate::commands::snapshot::attach_page_may_be_missing(&mut response);
     }
@@ -364,6 +368,7 @@ mod tests {
                 complete: true,
                 selection_complete: true,
                 truncated: true,
+                offscreen_items_unread: false,
                 roles_present: vec!["button".into()],
             },
         };
