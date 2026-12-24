@@ -6,6 +6,12 @@ description: Release history of agent-desktop, from the GitHub releases and CHAN
 
 Every release of agent-desktop, newest first. The same history is in [CHANGELOG.md](https://github.com/vercel-labs/agent-desktop/blob/main/CHANGELOG.md) and on [GitHub Releases](https://github.com/vercel-labs/agent-desktop/releases).
 
+## [1.4.1-pointman.6](https://github.com/pointman-ai/agent-desktop/compare/v1.4.1-pointman.5...v1.4.1-pointman.6) (2026-12-24)
+
+### Bug Fixes
+
+* **Web pages in Opera GX** (macOS): `snapshot` and `find` now read the page of a browser whose window also has native panels of its own, such as Opera GX's sidebar. They gave the tabs and toolbar only, usually without saying so. The first read of such a browser takes about 2 s longer, once per process. A browser window that gives no page now always has `complete: false` and `page_may_be_missing: true`, even when it isn't covered. ([#23](https://github.com/pointman-ai/agent-desktop/pull/23))
+
 ## [1.4.1-pointman.5](https://github.com/pointman-ai/agent-desktop/compare/v1.4.1-pointman.4...v1.4.1-pointman.5) (2026-12-24)
 
 ### Improvements
