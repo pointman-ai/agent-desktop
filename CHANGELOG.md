@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.4.1-pointman.5](https://github.com/pointman-ai/agent-desktop/compare/v1.4.1-pointman.4...v1.4.1-pointman.5) (2026-12-24)
+
+### Improvements
+
+* **Searches see only the items on screen of a long list** (macOS): `find`, `wait` and `snapshot --root` no longer return items that are off screen in a table, outline or browser column with more than 16 children. The answer then has `offscreen_items_unread: true`: scroll the list and read again. `select` on such a list looks at the items on screen too, and a miss is `ELEMENT_NOT_FOUND` with `details.kind: select_item_not_on_screen`. ([#18](https://github.com/pointman-ai/agent-desktop/pull/18))
+
+### Bug Fixes
+
+* **Searching long lists** (macOS): `find`, `wait --text`, `--wait-for`, `snapshot --root` and commands on a browser column's own list made the app build items that were off screen, and most then ran out of time. They now read only the items on screen. ([#18](https://github.com/pointman-ai/agent-desktop/pull/18))
+* **Selected files in Finder's column view** (macOS): a snapshot, `find` and `is --property selected` now show which items are selected when only their list reports it. With more than 128 items selected, `selected` can be missing on some. ([#19](https://github.com/pointman-ai/agent-desktop/pull/19))
+* **`find` by text beside a radio group** (macOS): `find --text` and `find --value` no longer fail for a whole window when a radio group in it gives its selected button as its value, as Finder's toolbar does in a wide window. ([#20](https://github.com/pointman-ai/agent-desktop/pull/20))
+* **Right-click with `--headed` near a long list** (macOS): when no menu shows, the last searches for one read only the items on screen. They used to make the app build rows off screen, and could stop with an error before they reached the menu's button. ([#21](https://github.com/pointman-ai/agent-desktop/pull/21))
+
 ## [1.4.1-pointman.4](https://github.com/pointman-ai/agent-desktop/compare/v1.4.1-pointman.3...v1.4.1-pointman.4) (2026-12-24)
 
 ### Bug Fixes
