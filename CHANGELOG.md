@@ -4,7 +4,7 @@
 
 ### Improvements
 
-* **Searches see only the items on screen of a long list** (macOS): `find`, `wait` and `snapshot --root` no longer return rows that are off screen in a table or outline with more than 16 children. The answer then has `offscreen_items_unread: true`: scroll the list and read again. `select` on such a list looks at the items on screen too, and a miss is `ELEMENT_NOT_FOUND` with `details.kind: select_item_not_on_screen`. ([#18](https://github.com/pointman-ai/agent-desktop/pull/18))
+* **Searches see only the items on screen of a long list** (macOS): `find`, `wait` and `snapshot --root` no longer return items that are off screen in a table, outline or browser column with more than 16 children. The answer then has `offscreen_items_unread: true`: scroll the list and read again. `select` on such a list looks at the items on screen too, and a miss is `ELEMENT_NOT_FOUND` with `details.kind: select_item_not_on_screen`. ([#18](https://github.com/pointman-ai/agent-desktop/pull/18))
 
 ### Bug Fixes
 
