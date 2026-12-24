@@ -366,21 +366,21 @@ fn an_unproven_capture_is_flagged_in_the_payload() {
             pid: crate::ProcessId::new(1),
             process_instance: None,
             bounds: None,
-            state: crate::WindowState::default(),
+            state: Default::default(),
         }),
         snapshot_id: None,
         complete: true,
         nodes_observed: 1,
         identity_unproven: None,
         page_may_be_missing: false,
+        offscreen_items_unread: false,
     };
     let proven = format_snapshot_fields(&result, None, None).unwrap();
     assert!(proven.get("identity_unproven").is_none());
     assert_eq!(proven["window"]["id"], "w-1");
-    let crate::SnapshotOwner::Window(window) = &mut result.owner else {
-        panic!("expected a window owner");
-    };
-    window.id.clear();
+    if let crate::SnapshotOwner::Window(window) = &mut result.owner {
+        window.id.clear();
+    }
     assert!(
         format_snapshot_fields(&result, None, None)
             .unwrap()

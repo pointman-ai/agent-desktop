@@ -208,7 +208,7 @@ A drill changes a saved snapshot, so it refuses anything that could leave the sn
   </tbody>
 </table>
 
-A drill is all or nothing. It replaces refs inside an existing snapshot, and a partial read could not re-allocate the descendants it removed, so an incomplete read of the region fails with `TIMEOUT` instead of returning a partial tree. Raise `--timeout-ms`, lower `--max-depth`, or drill a smaller region from a deeper ref.
+A drill is all or nothing. It replaces refs inside an existing snapshot, and a partial read could not re-allocate the descendants it removed, so an incomplete read of the region fails with `TIMEOUT` instead of returning a partial tree. The one exception is a long list on macOS, which gives the items on screen and [says so](#partial-observations). Raise `--timeout-ms`, lower `--max-depth`, or drill a smaller region from a deeper ref.
 
 ```json
 {
@@ -330,7 +330,7 @@ The `tree` above is emptied for space; the real one holds the nodes that were re
   </tbody>
 </table>
 
-Read `complete` instead of waiting for a `TIMEOUT`. Only a full snapshot can be partial; a drill never is. To finish a partial tree, raise `--timeout-ms` or drill the regions you need. Reading the same window with `--timeout-ms 150` returned a complete tree.
+Read `complete` instead of waiting for a `TIMEOUT`. Only a full snapshot can be cut by its budget; a drill never is. On macOS a long list gives both only its items on screen, with `offscreen_items_unread: true`: scroll it and read again to see others. To finish a partial tree, raise `--timeout-ms` or drill the regions you need. Reading the same window with `--timeout-ms 150` returned a complete tree.
 
 A cold Chromium or Electron app can take 10 to 25 seconds to expose its web tree. If a fresh snapshot comes back thin, raise `--timeout-ms` and snapshot again.
 

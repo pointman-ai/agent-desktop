@@ -122,21 +122,25 @@ pub(crate) fn read_node(
     let wants_child_label = (requirements.name || requirements.description)
         && crate::tree::child_labels::should_read_child_label(&role, &attrs.name_evidence);
     let budget = child_plan.max_elements(wrapper_candidate, wants_child_label);
-    let child_read = crate::tree::query::visible_rows::read(
-        element,
-        attrs.role.as_deref(),
-        budget,
-        child_plan.visible_rows,
-        deadline,
-    )
-    .unwrap_or_else(|| {
-        crate::tree::query::child_read::read_children(
+    let child_read = if child_plan.label_only && !wants_child_label {
+        ChildRead::empty(true)
+    } else {
+        crate::tree::query::visible_rows::read(
             element,
             attrs.role.as_deref(),
             budget,
+            child_plan.visible_rows,
             deadline,
         )
-    });
+        .unwrap_or_else(|| {
+            crate::tree::query::child_read::read_children(
+                element,
+                attrs.role.as_deref(),
+                budget,
+                deadline,
+            )
+        })
+    };
     stats.reads.counts.child_reads += child_read.status.attempts;
     stats.reads.health.cannot_complete += child_read.status.health.cannot_complete;
     stats.reads.health.native_read_failures += child_read.status.health.native_read_failures;
@@ -169,8 +173,10 @@ pub(crate) fn read_node(
     } else {
         (attrs.name_evidence.clone(), true)
     };
-    let children_complete =
-        child_read.complete && child_label_complete && !unplanned_truncation(&child_read, budget);
+    let children_complete = child_read.complete
+        && child_label_complete
+        && (!unplanned_truncation(&child_read, budget)
+            || (child_read.misses_only_offscreen() && !wants_child_label));
     let name_field = if !requirements.name {
         LocatorField::Unknown
     } else {

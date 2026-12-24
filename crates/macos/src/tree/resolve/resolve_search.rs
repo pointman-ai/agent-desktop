@@ -159,7 +159,7 @@ fn read_node(
     )?;
     context
         .usage
-        .note_child_demand(read.child_read.total_count, &mut context.stats);
+        .note_child_demand(&read.child_read, &mut context.stats);
     context.usage.claim_edges(read.child_read.elements.len());
     Ok(read)
 }

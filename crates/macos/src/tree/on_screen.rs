@@ -22,6 +22,15 @@ pub(super) fn children(
     role: Option<&str>,
     deadline: Deadline,
 ) -> Result<Vec<AXElement>, AdapterError> {
+    listed(element, role, deadline).map(|(items, _)| items)
+}
+
+/// The same children, and whether the list has items off screen besides them.
+pub(crate) fn listed(
+    element: &AXElement,
+    role: Option<&str>,
+    deadline: Deadline,
+) -> Result<(Vec<AXElement>, bool), AdapterError> {
     let budget = agent_desktop_core::ObservationBudget::default().max_children_per_node;
     let list = NativeList::new(element, role, budget.into(), deadline);
     let shown = match role {
@@ -30,8 +39,8 @@ pub(super) fn children(
         _ => None,
     };
     match shown {
-        Some(shown) => Ok(shown),
-        None => surface_read::elements(element, "AXChildren", deadline),
+        Some(shown) => Ok((shown, true)),
+        None => surface_read::listed(element, "AXChildren", deadline),
     }
 }
 

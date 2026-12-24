@@ -121,10 +121,10 @@ impl crate::adapter::SystemOps for RowsAdapter {
     }
 }
 
-/// A wait counts and finds text over every row, as main did; only the snapshot
-/// command trades off-screen rows for speed.
+/// Reading a row that is off screen makes the application build it, so a wait
+/// is no exception.
 #[test]
-fn only_the_snapshot_command_reads_visible_rows_alone() {
+fn a_wait_and_a_snapshot_read_visible_rows_alone() {
     let _home = crate::refs::refs_test_support::HomeGuard::new();
     let adapter = RowsAdapter(Default::default());
     let opts = super::TreeOptions::default();
@@ -139,6 +139,6 @@ fn only_the_snapshot_command_reads_visible_rows_alone() {
 
     assert_eq!(
         *adapter.0.lock().expect("the recorder is not poisoned"),
-        vec![false, true]
+        vec![true, true]
     );
 }

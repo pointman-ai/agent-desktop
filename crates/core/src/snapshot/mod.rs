@@ -24,11 +24,14 @@ pub struct SnapshotResult {
     pub identity_unproven: Option<String>,
     /// The window is out of sight and may hold a web page that is not in the tree.
     pub page_may_be_missing: bool,
+    /// Only the items on screen of a longer list are in the tree. `complete`
+    /// still says whether everything else was read.
+    pub offscreen_items_unread: bool,
 }
 
 impl SnapshotResult {
     pub(crate) fn save_refmap(&self, store: &RefStore) -> Result<String, AppError> {
-        if self.complete {
+        if self.complete && !self.offscreen_items_unread {
             store.save_new_snapshot(&self.refmap)
         } else {
             store.save_new_snapshot_detached(&self.refmap)
@@ -50,7 +53,7 @@ pub fn build(
 ) -> Result<SnapshotResult, AppError> {
     let owners =
         surface_target::resolve_owners(adapter, app_name, window_id, opts.surface, deadline)?;
-    build_for_owners(adapter, opts, owners, deadline, false)
+    build_for_owners(adapter, opts, owners, deadline)
 }
 
 pub(crate) fn build_for_owners(
@@ -58,14 +61,13 @@ pub(crate) fn build_for_owners(
     opts: &TreeOptions,
     owners: Vec<SnapshotOwner>,
     deadline: crate::Deadline,
-    visible_rows: bool,
 ) -> Result<SnapshotResult, AppError> {
     let (owner, capture) = window_capture::first_surface_owner(owners, |owner| match owner {
         SnapshotOwner::Application(app) => {
-            window_capture::capture_application(adapter, opts, app, deadline, visible_rows)
+            window_capture::capture_application(adapter, opts, app, deadline)
         }
         SnapshotOwner::Window(window) => {
-            window_capture::capture_window(adapter, opts, window, deadline, visible_rows)
+            window_capture::capture_window(adapter, opts, window, deadline)
         }
     })?;
     let identity_unproven = capture.identity_unproven.clone();
@@ -103,6 +105,7 @@ pub(crate) fn build_for_owners(
         nodes_observed,
         identity_unproven,
         page_may_be_missing: observed.page_may_be_missing(),
+        offscreen_items_unread: observed.offscreen_items_unread(),
     })
 }
 
@@ -186,7 +189,7 @@ pub fn run_with_context(
         opts.surface,
         deadline,
     )?;
-    let mut result = build_for_owners(adapter, opts, owners, deadline, true)?;
+    let mut result = build_for_owners(adapter, opts, owners, deadline)?;
     let store = RefStore::for_session(context.session_id())?;
     let snapshot_id = result.save_refmap(&store)?;
     trace_artifacts::copy_refmap_if_full(context, &store, &snapshot_id, &result.refmap)?;

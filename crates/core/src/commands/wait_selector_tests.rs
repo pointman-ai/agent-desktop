@@ -383,3 +383,11 @@ mod ref_owner_tests;
 
 #[path = "wait_selector_incomplete_tests.rs"]
 mod incomplete_tests;
+
+#[test]
+fn an_absence_that_left_items_off_screen_unread_says_so() {
+    let gone = target_absent_response("row:a", 1, true);
+    assert_eq!(gone["offscreen_items_unread"], true);
+    assert_eq!(gone["complete"], false);
+    assert!(target_absent_response("row:a", 1, false)["complete"].is_null());
+}

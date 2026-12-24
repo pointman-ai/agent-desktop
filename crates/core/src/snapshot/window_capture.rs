@@ -59,7 +59,6 @@ pub(crate) fn capture_window(
     opts: &TreeOptions,
     window: &WindowInfo,
     deadline: crate::Deadline,
-    visible_rows: bool,
 ) -> Result<WindowCapture, AppError> {
     let depth = ObservationRequest::snapshot_logical_depth(opts);
     let shallow = depth < crate::refs::resolve_saved_ref::WHOLE_WINDOW_DEPTH;
@@ -77,7 +76,7 @@ pub(crate) fn capture_window(
             Err(reason) => unproven = Some(reason),
         }
     }
-    let observed = observe_window(adapter, opts, window, deadline, visible_rows)?;
+    let observed = observe_window(adapter, opts, window, deadline)?;
     if !needs_whole_window(&observed) {
         return Ok(WindowCapture {
             observed,
@@ -130,7 +129,6 @@ pub(crate) fn capture_application(
     opts: &TreeOptions,
     app: &AppInfo,
     deadline: crate::Deadline,
-    visible_rows: bool,
 ) -> Result<WindowCapture, AppError> {
     let depth = ObservationRequest::snapshot_logical_depth(opts);
     let shallow = depth < crate::refs::resolve_saved_ref::WHOLE_WINDOW_DEPTH;
@@ -148,7 +146,7 @@ pub(crate) fn capture_application(
             Err(reason) => unproven = Some(reason),
         }
     }
-    let observed = observe_application(adapter, opts, app, deadline, visible_rows)?;
+    let observed = observe_application(adapter, opts, app, deadline)?;
     if !needs_whole_window(&observed) {
         return Ok(WindowCapture {
             observed,
@@ -210,11 +208,10 @@ fn observe_application(
     opts: &TreeOptions,
     app: &AppInfo,
     deadline: crate::Deadline,
-    visible_rows: bool,
 ) -> Result<ObservedTree, AppError> {
     let options = opts.with_ref_identity_bounds();
     let mut request = ObservationRequest::snapshot(&options, deadline).validate()?;
-    request.observation_mode.visible_rows = visible_rows;
+    request.observation_mode.visible_rows = true;
     crate::tree::renderer_accessibility::observe_tree(
         adapter,
         ObservationRoot::Application {
@@ -245,11 +242,10 @@ fn observe_window(
     opts: &TreeOptions,
     window: &WindowInfo,
     deadline: crate::Deadline,
-    visible_rows: bool,
 ) -> Result<ObservedTree, AppError> {
     let observation_options = opts.with_ref_identity_bounds();
     let mut request = ObservationRequest::snapshot(&observation_options, deadline).validate()?;
-    request.observation_mode.visible_rows = visible_rows;
+    request.observation_mode.visible_rows = true;
     crate::tree::renderer_accessibility::observe_tree(
         adapter,
         ObservationRoot::Window(window),

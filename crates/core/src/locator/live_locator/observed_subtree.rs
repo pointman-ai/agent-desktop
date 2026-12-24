@@ -37,6 +37,13 @@ impl ObservedSubtree {
         self
     }
 
+    /// Marks a list whose only unread items are off screen. Its
+    /// `children_count` says how many it has in all.
+    pub fn with_offscreen_items_unread(mut self, unread: bool) -> Self {
+        self.completeness.offscreen_items_unread = unread;
+        self
+    }
+
     /// Marks a layout wrapper: the platform's walks charge it raw depth and no
     /// logical depth, so a shallow presentation keeps what a walk would.
     pub fn with_wrapper(mut self, wrapper: bool) -> Self {

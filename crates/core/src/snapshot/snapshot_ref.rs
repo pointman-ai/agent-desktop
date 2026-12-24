@@ -22,6 +22,7 @@ struct DrillCapture {
     nodes_observed: usize,
     path_prefix: crate::refs::RefPath,
     observed: crate::locator::live_locator::ObservedTree,
+    offscreen_items_unread: bool,
 }
 
 #[cfg(test)]
@@ -81,6 +82,7 @@ pub fn run_from_ref_with_context(
         nodes_observed,
         path_prefix,
         observed,
+        offscreen_items_unread,
     } = capture;
     let capture_proof =
         crate::refs::ref_capture_proof::CaptureProof::new(&observed).rooted_at(&path_prefix);
@@ -143,6 +145,7 @@ pub fn run_from_ref_with_context(
         nodes_observed,
         identity_unproven: None,
         page_may_be_missing: false,
+        offscreen_items_unread,
     })
 }
 
@@ -196,10 +199,10 @@ fn drill_capture_once(
     if !observed.is_exhaustive() {
         return Ok(DrillAttempt::Incomplete(incomplete_read(&observed)));
     }
-    let path_prefix = observed
+    let (path_prefix, offscreen_items_unread) = observed
         .nodes
         .get(index)
-        .map(|node| node.path.clone())
+        .map(|node| (node.path.clone(), node.completeness.offscreen_items_unread))
         .ok_or_else(|| {
             AppError::Adapter(crate::AdapterError::internal(
                 "saved ref match is missing from the observation",
@@ -213,6 +216,7 @@ fn drill_capture_once(
         nodes_observed,
         path_prefix,
         observed,
+        offscreen_items_unread,
     }))
 }
 
@@ -226,6 +230,7 @@ fn is_deterministically_bounded(observed: &crate::locator::live_locator::Observe
     let omits_view = observed.nodes.iter().any(|node| {
         node.children_count
             .is_some_and(|count| count as usize > node.children.len())
+            && !node.completeness.offscreen_items_unread
     });
     hit_budget || omits_view
 }
@@ -262,6 +267,8 @@ fn read_token_subtree(
     deadline: crate::Deadline,
 ) -> Result<DrillAttempt<DrillCapture>, AppError> {
     let options = opts.with_ref_identity_bounds();
+    let mut request = ObservationRequest::snapshot(&options, deadline).validate()?;
+    request.observation_mode.visible_rows = true;
     let mut observed = crate::tree::renderer_accessibility::observe_tree(
         adapter,
         ObservationRoot::Element {
@@ -269,7 +276,7 @@ fn read_token_subtree(
             entry,
             root_ref: None,
         },
-        &ObservationRequest::snapshot(&options, deadline).validate()?,
+        &request,
         None,
     )?;
     let incomplete = incomplete_read(&observed);
@@ -282,6 +289,7 @@ fn read_token_subtree(
         tree,
         nodes_observed,
         path_prefix: entry.scope.path.clone(),
+        offscreen_items_unread: observed.offscreen_items_unread(),
         observed,
     }))
 }

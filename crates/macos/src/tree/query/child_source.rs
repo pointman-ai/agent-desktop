@@ -6,7 +6,7 @@ use super::{
 pub(crate) enum ChildIndices {
     Contiguous(usize),
     Explicit(Vec<usize>),
-    /// The items on screen of a list whose other items are not read, because
+    /// Every item on screen of a list whose other items are not read, because
     /// reading one makes the application build it.
     OnScreen(Vec<usize>),
 }
@@ -19,6 +19,15 @@ impl ChildIndices {
                 indices.get(position).copied().unwrap_or(position)
             }
         }
+    }
+}
+
+impl ChildRead {
+    /// Whether the only children missing here are off screen.
+    pub(crate) fn misses_only_offscreen(&self) -> bool {
+        self.complete
+            && self.truncated()
+            && matches!(self.source_indices, ChildIndices::OnScreen(_))
     }
 }
 

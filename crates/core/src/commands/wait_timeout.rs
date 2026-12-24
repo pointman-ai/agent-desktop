@@ -15,6 +15,18 @@ pub(crate) fn is_deadline_expired(error: &AdapterError) -> bool {
             == Some("deadline")
 }
 
+/// A wait that ran out may have missed an item its list never showed.
+pub(crate) fn note_offscreen_items(error: AppError, unread: bool) -> AppError {
+    match error {
+        AppError::Adapter(mut error) if unread => {
+            let details = error.details.get_or_insert_with(|| json!({}));
+            crate::commands::snapshot::attach_offscreen_items_unread(details);
+            AppError::Adapter(error)
+        }
+        other => other,
+    }
+}
+
 pub(crate) fn menu(mut error: AdapterError, timeout_ms: u64) -> AppError {
     if error.code == ErrorCode::Timeout {
         let details = error.details.get_or_insert_with(|| json!({}));

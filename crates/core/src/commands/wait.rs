@@ -210,6 +210,7 @@ fn wait_for_text(
         deadline,
     );
     let mut last_error = None;
+    let mut offscreen_items_unread = false;
 
     loop {
         match snapshot::build(
@@ -221,6 +222,7 @@ fn wait_for_text(
         ) {
             Ok(mut result) => {
                 forget_undrawn(&mut last_error);
+                offscreen_items_unread = result.offscreen_items_unread;
                 let matches = wait_text_match::find(&result.tree, &normalized_text, expected_count);
                 let matched = match expected_count {
                     Some(expected) => result.complete && matches.len() == expected,
@@ -252,11 +254,16 @@ fn wait_for_text(
                     if expected_count.is_some() {
                         body["count"] = json!(matches.len());
                     }
+                    if offscreen_items_unread {
+                        super::snapshot::attach_offscreen_items_unread(&mut body);
+                    }
                     return Ok(body);
                 }
             }
             Err(AppError::Adapter(err)) if wait_timeout::is_deadline_expired(&err) => {
-                return wait_timeout::text(&text, timeout_ms, expected_count, last_error);
+                return wait_timeout::text(&text, timeout_ms, expected_count, last_error).map_err(
+                    |error| wait_timeout::note_offscreen_items(error, offscreen_items_unread),
+                );
             }
             Err(AppError::Adapter(err)) if is_retryable_window_poll_error(&err) => {
                 note_error(&mut last_error, &err.into());
@@ -271,7 +278,9 @@ fn wait_for_text(
         }
 
         if deadline.is_expired() {
-            return wait_timeout::text(&text, timeout_ms, expected_count, last_error);
+            return wait_timeout::text(&text, timeout_ms, expected_count, last_error).map_err(
+                |error| wait_timeout::note_offscreen_items(error, offscreen_items_unread),
+            );
         }
 
         scheduler.wait(deadline);

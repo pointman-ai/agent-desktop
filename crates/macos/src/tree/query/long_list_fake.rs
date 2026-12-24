@@ -108,7 +108,7 @@ impl LongList for FakeList {
         if self.failed("subrole") {
             return Err(());
         }
-        Ok(Some("AXSectionList".into()))
+        Ok((!self.failed("no section")).then(|| "AXSectionList".into()))
     }
 
     fn header(&self) -> Result<Option<AXElement>, ()> {

@@ -12,6 +12,7 @@ fn resolution_with(stats: LocatorStats) -> LocatorResolution {
             complete: false,
             selection_complete: false,
             truncated: false,
+            offscreen_items_unread: false,
             roles_present: vec!["button".to_owned()],
         },
     }

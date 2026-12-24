@@ -105,7 +105,8 @@ fn read_live_observation_once(
     }
     let mut stats = agent_desktop_core::LocatorStats::default();
     let child_plan =
-        crate::tree::query::child_read_plan::ChildReadPlan::load(usage.child_capacity());
+        crate::tree::query::child_read_plan::ChildReadPlan::load(usage.child_capacity())
+            .label_only();
     let mut read = crate::tree::query::node_read::read_node(
         element,
         crate::tree::query::node_read_context::NodeReadContext {
@@ -117,7 +118,7 @@ fn read_live_observation_once(
             child_plan,
         },
     )?;
-    usage.note_child_demand(read.child_read.total_count, &mut stats);
+    usage.note_child_demand(&read.child_read, &mut stats);
     usage.claim_edges(read.child_read.elements.len());
     if read.invalid_element {
         return Err(AdapterError::new(
