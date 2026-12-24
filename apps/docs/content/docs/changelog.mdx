@@ -6,6 +6,12 @@ description: Release history of agent-desktop, from the GitHub releases and CHAN
 
 Every release of agent-desktop, newest first. The same history is in [CHANGELOG.md](https://github.com/vercel-labs/agent-desktop/blob/main/CHANGELOG.md) and on [GitHub Releases](https://github.com/vercel-labs/agent-desktop/releases).
 
+## [1.4.1-pointman.7](https://github.com/pointman-ai/agent-desktop/compare/v1.4.1-pointman.6...v1.4.1-pointman.7) (2026-12-24)
+
+### New Features
+
+* **Write only into a page of one site** (macOS): `set-value <ref> --only-on https://shop.example` writes only if the web page or frame holding the field is on that site: same scheme, host and port, read from the page itself in the same call. Anything else is refused with `POLICY_DENIED` and nothing is written. With `--stdin`, a saved password can be typed without going to another site's page. Linux and Windows can't read a page's address, so they refuse. ([#25](https://github.com/pointman-ai/agent-desktop/pull/25))
+
 ## [1.4.1-pointman.6](https://github.com/pointman-ai/agent-desktop/compare/v1.4.1-pointman.5...v1.4.1-pointman.6) (2026-12-24)
 
 ### Bug Fixes
