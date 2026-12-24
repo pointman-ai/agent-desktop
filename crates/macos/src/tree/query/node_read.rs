@@ -201,6 +201,7 @@ pub(crate) fn read_node(
         focused: tree.focused.as_ref(),
         window_bounds: tree.window_bounds,
         is_secure_text: secure,
+        selected_by_list: tree.selection.holds(element),
     };
     let states = requirements.states.then(|| {
         crate::tree::state_reader::states_from_element(element, &attrs, &role, &state_context)

@@ -174,8 +174,11 @@ impl LocatorTraversal {
                     read.attrs.bars.vertical,
                 ),
             );
+            let inner = self.selection_below(&element, &read, requirements.states);
+            let outer = std::mem::replace(&mut self.context.selection, inner);
             let result = self.visit_children(read.child_read, (child_logical_depth, raw_depth));
             self.context.window_bounds = original_viewport;
+            self.context.selection = outer;
             let (children, complete) = result?;
             (children, children_count, complete)
         };
@@ -189,6 +192,22 @@ impl LocatorTraversal {
                 .with_offscreen_items_unread(offscreen_unread)
                 .with_wrapper(read.web_wrapper),
         ))
+    }
+
+    fn selection_below(
+        &self,
+        element: &AXElement,
+        read: &super::node_read::NodeRead,
+        wanted: bool,
+    ) -> super::list_selection::ListSelection {
+        let role = read.attrs.role.as_deref();
+        wanted
+            .then(|| {
+                let total = read.child_read.total_count;
+                super::list_selection::of_children(element, role, total, self.deadline)
+            })
+            .flatten()
+            .unwrap_or_else(|| self.context.selection.below(element, role))
     }
 
     fn visit_children(

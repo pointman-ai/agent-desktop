@@ -15,7 +15,9 @@ pub(crate) fn read_element_state(
     let read = read_live_observation(element, deadline)?;
     let attrs = read.attrs;
     let role = known_role(&read.evidence.role)?;
-    element_state_from_attrs(element, attrs, role, ancestor_viewport(element, deadline)?)
+    let viewport = ancestor_viewport(element, deadline)?;
+    let selected_by_list = selected_by_list(element, &attrs, deadline);
+    element_state_from_attrs(element, attrs, role, viewport, selected_by_list)
 }
 
 pub(crate) fn read_live_element(
@@ -34,7 +36,8 @@ pub(crate) fn read_live_element(
     let bounds = attrs.bounds;
     let expanded_observed = crate::tree::state_reader::expanded_from_attrs(&attrs).is_some();
     let window_bounds = ancestor_viewport(element, deadline)?;
-    let state = element_state_from_attrs(element, attrs, role, window_bounds)?;
+    let selected_by_list = selected_by_list(element, &attrs, deadline);
+    let state = element_state_from_attrs(element, attrs, role, window_bounds, selected_by_list)?;
     Ok(LiveElement {
         identity,
         states_complete: states_are_complete(&state, expanded_observed),
@@ -166,11 +169,22 @@ pub(crate) fn states_are_complete(state: &ElementState, expanded_observed: bool)
     toggle_ready && expand_ready
 }
 
+/// An item that says it is selected needs no word from its list.
+fn selected_by_list(
+    element: &AXElement,
+    attrs: &crate::tree::NodeAttrs,
+    deadline: Deadline,
+) -> bool {
+    attrs.states.control.selected != Some(true)
+        && crate::tree::query::list_selection::selected_by_list(element, deadline)
+}
+
 fn element_state_from_attrs(
     element: &AXElement,
     attrs: crate::tree::NodeAttrs,
     role: String,
     window_bounds: Option<Rect>,
+    selected_by_list: bool,
 ) -> Result<ElementState, AdapterError> {
     let is_secure = attrs.role.as_deref() == Some("AXSecureTextField")
         || attrs.subrole.as_deref() == Some("AXSecureTextField");
@@ -178,6 +192,7 @@ fn element_state_from_attrs(
         focused: None,
         window_bounds,
         is_secure_text: is_secure,
+        selected_by_list,
     };
     let states = crate::tree::state_reader::states_from_element(element, &attrs, &role, &context);
     let enabled = Some(attrs.states.enabled);
