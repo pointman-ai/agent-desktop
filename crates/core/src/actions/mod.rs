@@ -16,6 +16,7 @@ pub mod focus_witness;
 pub(crate) mod headed_focus;
 pub mod interaction_policy;
 pub mod observed_effect;
+pub mod page_origin;
 pub(crate) mod post_action;
 pub mod step_mechanism;
 pub mod target_witness;

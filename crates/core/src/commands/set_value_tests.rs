@@ -54,6 +54,7 @@ impl ActionOps for StaleThenOkAdapter {
         request: ActionRequest,
         _lease: &crate::InteractionLease,
     ) -> Result<ActionResult, AdapterError> {
+        request.refuse_unread_page()?;
         if let crate::Action::SetValue(value) = request.action {
             *self.value.lock().unwrap() = value;
         }
@@ -85,6 +86,7 @@ fn transient_stale_ref_retries_then_succeeds_when_timeout_wired() {
             ref_id: format!("@{}:e1", snapshot_id),
             value: "hi".into(),
             timeout_ms: Some(5_000),
+            only_on: None,
         },
         &adapter,
         &CommandContext::default(),
@@ -106,6 +108,7 @@ fn timeout_none_makes_exactly_one_resolve_attempt() {
             ref_id: format!("@{}:e1", snapshot_id),
             value: "hi".into(),
             timeout_ms: None,
+            only_on: None,
         },
         &adapter,
         &CommandContext::default(),
@@ -114,4 +117,31 @@ fn timeout_none_makes_exactly_one_resolve_attempt() {
 
     assert_eq!(err.code(), "STALE_REF");
     assert_eq!(adapter.retry.calls(), 1);
+}
+
+#[test]
+fn a_site_reaches_the_adapter_and_one_that_reads_no_pages_refuses() {
+    let _guard = HomeGuard::new();
+    let snapshot_id = snapshot_id();
+    let adapter = StaleThenOkAdapter::new(0);
+    let run = |only_on: &str| {
+        execute(
+            SetValueArgs {
+                ref_id: format!("@{snapshot_id}:e1"),
+                value: "private-marker".into(),
+                timeout_ms: None,
+                only_on: Some(only_on.into()),
+            },
+            &adapter,
+            &CommandContext::default(),
+        )
+        .unwrap_err()
+    };
+
+    assert_eq!(run("shop.example").code(), "INVALID_ARGS");
+    assert_eq!(adapter.retry.calls(), 0);
+    let refused = run("https://shop.example");
+    assert_eq!(refused.code(), "POLICY_DENIED");
+    assert!(!refused.to_string().contains("private-marker"));
+    assert_eq!(*adapter.value.lock().unwrap(), "");
 }

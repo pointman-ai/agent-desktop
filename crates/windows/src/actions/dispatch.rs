@@ -42,6 +42,7 @@ mod imp {
         request: ActionRequest,
         lease: &InteractionLease,
     ) -> Result<ActionResult, AdapterError> {
+        request.refuse_unread_page()?;
         let deadline = lease.deadline();
         if handle.is_null() {
             return null_handle_action(&request.action, deadline);

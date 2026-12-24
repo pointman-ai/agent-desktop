@@ -88,6 +88,7 @@ pub(super) fn set_value(
             ref_id: args.ref_id,
             value,
             timeout_ms: helpers::normalize_action_timeout_ms(args.timeout_ms),
+            only_on: args.only_on,
         },
         adapter,
         context,

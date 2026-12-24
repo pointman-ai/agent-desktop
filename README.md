@@ -75,6 +75,7 @@ Each command prints one JSON envelope. A trimmed snapshot:
   selectors share its scope. [Wait scope and results](https://agent-browser.dev/desktop/configuration#post-action-wait-flags)
   describe the selector limits.
 - `type`, `set-value`, and `clipboard-set` accept `--stdin` for piped text, keeping it out of process arguments. Run secret steps as separate commands; batch JSON text appears in process arguments.
+- `set-value --only-on https://shop.example` (macOS) writes only if the web page or frame holding the field is on that site, checked in the same call. Anything else is `POLICY_DENIED` with `details.kind: "page_origin_mismatch"`, and nothing is written.
 - **PowerShell.** Quote every ref (`'@s8f3k2p9:e8'`), because a bare `@token` is the splatting operator.
 
 The full walkthrough is in the [quick start](https://agent-browser.dev/desktop/quick-start).

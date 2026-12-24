@@ -101,6 +101,13 @@ pub(crate) struct SetValueArgs {
     )]
     #[serde(default = "default_ref_timeout_ms")]
     pub timeout_ms: u64,
+    #[arg(
+        long = "only-on",
+        value_name = "URL",
+        help = "macOS: write only if the web page or frame holding the field is on this site (same scheme, host and port); otherwise POLICY_DENIED and nothing is written"
+    )]
+    #[serde(default)]
+    pub only_on: Option<String>,
     #[arg(long, help = "Read up to 128 KiB of UTF-8 text from a pipe or file")]
     #[serde(skip)]
     pub stdin: bool,

@@ -291,7 +291,7 @@ fn open_unless_chosen_by_container<'a>(
     })
 }
 
-fn value_rung<'a>(element: &'a AXElement, ctx: &ChainContext<'a>) -> ChainRung<'a> {
+pub(crate) fn value_rung<'a>(element: &'a AXElement, ctx: &ChainContext<'a>) -> ChainRung<'a> {
     let value = ctx.dynamic_value;
     let deadline = ctx.deadline;
     semantic("AXValue", move || {

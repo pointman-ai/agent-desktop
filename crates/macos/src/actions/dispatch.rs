@@ -21,6 +21,21 @@ mod imp {
         chain_defs::cell_rungs(target, el, ctx)
     }
 
+    /// A value meant for one page is only ever written to the field itself: key
+    /// events go to whatever holds the focus by then.
+    fn value_rungs<'a>(
+        el: &'a AXElement,
+        ctx: &ChainContext<'a>,
+        one_page: bool,
+    ) -> Vec<agent_desktop_core::ChainRung<'a>> {
+        if one_page {
+            return vec![chain_defs::value_rung(el, ctx)];
+        }
+        let mut rungs = cell_rungs(el, ctx);
+        rungs.extend(chain_defs::set_value_rungs(el, ctx));
+        rungs
+    }
+
     const DISCLOSURE_SUGGESTION: &str = "Target a control with a readable expandable state.";
     const MULTI_CLICK_SUGGESTION: &str = "Use a headed physical double-click or triple-click; the semantic routes cannot repeat a click.";
 
@@ -81,12 +96,14 @@ mod imp {
 
             Action::SetValue(val) => {
                 crate::actions::chain::chain_value_write::refuse_file_name_field(el, deadline)?;
+                if let Some(origin) = &request.only_on {
+                    crate::tree::page_url::ensure_on(el, origin, deadline)?;
+                }
                 let valued = ChainContext {
                     dynamic_value: Some(val.as_str()),
                     ..ctx
                 };
-                let mut rungs = cell_rungs(el, &valued);
-                rungs.extend(chain_defs::set_value_rungs(el, &valued));
+                let rungs = value_rungs(el, &valued, request.only_on.is_some());
                 steps.extend(run_chain(
                     el,
                     &valued,
