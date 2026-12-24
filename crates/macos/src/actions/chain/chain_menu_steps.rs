@@ -106,7 +106,8 @@ fn show_menu_on_children(
     element: &AXElement,
     deadline: Deadline,
 ) -> Result<DeliveryOutcome, AdapterError> {
-    for child in crate::tree::surface_read::elements(element, "AXChildren", deadline)?
+    let role = crate::tree::surface_read::string(element, "AXRole", deadline)?;
+    for child in children_on_screen(element, role.as_deref(), deadline)?
         .into_iter()
         .take(5)
     {
@@ -116,6 +117,16 @@ fn show_menu_on_children(
         }
     }
     Ok(DeliveryOutcome::NotDelivered)
+}
+
+/// The items off screen of a long list are left out: reading them makes the
+/// application build each one, and a menu opens from something on screen.
+fn children_on_screen(
+    element: &AXElement,
+    role: Option<&str>,
+    deadline: Deadline,
+) -> Result<Vec<AXElement>, AdapterError> {
+    crate::tree::on_screen::listed(element, role, deadline).map(|(items, _)| items)
 }
 
 fn select_then_show_menu(
@@ -269,14 +280,15 @@ fn selected_items_menu_button(
                 "complete": false,
             })));
         }
-        if is_selected_items_control(&candidate, deadline)? {
+        let role = crate::tree::surface_read::string(&candidate, "AXRole", deadline)?;
+        if is_selected_items_control(&candidate, role.as_deref(), deadline)? {
             return Ok(Some(candidate));
         }
         if depth >= 8 {
             continue;
         }
         stack.extend(
-            crate::tree::surface_read::elements(&candidate, "AXChildren", deadline)?
+            children_on_screen(&candidate, role.as_deref(), deadline)?
                 .into_iter()
                 .rev()
                 .map(|child| (child, depth.saturating_add(1))),
@@ -287,11 +299,10 @@ fn selected_items_menu_button(
 
 fn is_selected_items_control(
     element: &AXElement,
+    role: Option<&str>,
     deadline: Deadline,
 ) -> Result<bool, AdapterError> {
-    if crate::tree::surface_read::string(element, "AXRole", deadline)?.as_deref()
-        != Some("AXMenuButton")
-    {
+    if role != Some("AXMenuButton") {
         return Ok(false);
     }
     for attribute in ["AXHelp", "AXDescription", "AXTitle"] {
@@ -315,3 +326,7 @@ fn prepare(element: &AXElement, deadline: Deadline) -> Result<(), AdapterError> 
 #[cfg(test)]
 #[path = "chain_menu_steps_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "chain_menu_long_list_tests.rs"]
+mod long_list_tests;

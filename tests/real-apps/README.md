@@ -222,3 +222,16 @@ independently accepts a selected-rows write. Each write is logged as
 `MUTATION direct-selection <bool>` or `MUTATION container-selection <count>`,
 so a trial can show which delivery path a `click` on the row took and whether
 the fallback was attempted. Close only the printed PID with `kill -TERM PID`.
+
+## Long list fixture
+
+`long_list_fixture.swift` creates an owned background window with a list of the
+size it is given, and answers each line on stdin with how many different items it
+has built. The ignored test `the_menu_searches_build_no_item_off_screen` starts it
+as icons, a table, an outline and a browser column, and runs the reads a
+right-click makes when no menu shows. It acts on nothing and moves no pointer:
+
+```
+swiftc tests/real-apps/long_list_fixture.swift -o /tmp/ad-long-list-fixture
+AGENT_DESKTOP_LONG_LIST_FIXTURE=/tmp/ad-long-list-fixture cargo test -p agent-desktop-macos --lib the_menu_searches -- --ignored --nocapture
+```
